@@ -1081,16 +1081,15 @@ def runninghub_provider_cfg():
     
     if request.method == "POST":
         patch = request.get_json(silent=True) or {}
+
+
+
+        if patch.get("video_enabled"):
+            return jsonify(error="RunningHub 接口已停用（工作流插件失效），无法设为视频服务商"), 400
         try:
             _rhprov.save(patch)
         except Exception as e:
             return jsonify(error=f"保存失败：{e}"), 500
-        if patch.get("video_enabled"):
-
-
-            _provider.set_choice("video", "runninghub")
-            _arkprov.save({"video_enabled": False})
-            _wanprov.save({"video_enabled": False})
         return jsonify(ok=True, **_runninghub_cfg_payload())
     return jsonify(**_runninghub_cfg_payload())
 
@@ -1200,9 +1199,12 @@ def _submit_video_to_agnes(data):
     payload["size"] = size
 
 
+
+
+
     AR_RATIOS = {"16:9", "9:16", "1:1", "4:3", "3:4", "21:9"}
     ar = (data.get("aspect_ratio") or "").strip()
-    if ar in AR_RATIOS:
+    if mode != "keyframe" and ar in AR_RATIOS:
         payload["aspect_ratio"] = ar
     if data.get("seed") is not None and data.get("seed") != "":
         try:
@@ -2484,9 +2486,10 @@ AGENT_SYSTEM_PROMPT = (
     "因为那样生成的图不会进入长视频素材清单。\n"
     "   · 第7步（generate_longvideo_audio）：若第3步清单含角色声线，用户确认第6步素材图后，调用 generate_longvideo_audio"
     "为每个需要配音的角色生成声线音频，把音频展示给用户。**这一步只生音频、不建任务**。\n"
-    "     音色取自第3步清单该角色条目下的「音色描述」原文：逐字填进 audios[].voice_desc，"
-    "后端会据此自动选自定义配音模型（也可显式填 audios[].model），不要改用预置音色；"
-    "不同角色必须用各自的音色描述，不得共用一个预置音色，也不得省略。\n"
+    "     音色取自第3步清单该角色条目下的「音色描述」原文，逐字填进该角色的音色参数；"
+    "具体填 voice_desc、preset_voice 还是把括号音色描述写进 text，按本轮注入的音频能力说明执行"
+    "（如 plus/flash 允许各角色用不同的官方预置音色，next 则把 (音色描述) 写进 text）；"
+    "不同角色必须用各自那条音色描述或音色，不得共用，也不得省略。\n"
     "     声线通过 owner 绑定角色，分镜会自动把音频对到对应角色，无需在提示词里手写字面音；"
     "修改某条声线时继续调用本工具、只传需重生的项（已满意的保留 url）。\n"
     "     若用户明确不需要音频（纯画面 / 默声），可跳过本步。\n"
@@ -2626,10 +2629,12 @@ def _img_apply_exclusive(chosen):
 def _video_apply_exclusive(chosen):
     
     key = str(chosen or "").strip().lower()
-    if key not in ("agnes", "ark", "runninghub", "wan"):
+
+
+    if key not in ("agnes", "ark", "wan"):
         raise ValueError("未知的视频服务商：%r" % chosen)
     _provider.set_choice("video", key)
-    _rhprov.save({"video_enabled": key == "runninghub"})
+    _rhprov.save({"video_enabled": False})
     _arkprov.save({"video_enabled": key == "ark"})
     _wanprov.save({"video_enabled": key == "wan"})
     return key
@@ -2648,9 +2653,12 @@ def _video_apply_exclusive(chosen):
 
 
 
-_TTS_ENABLED_SRC = {"mimo": lambda: bool(_ttsprov.get("enabled", "mimo"))}
-_TTS_READY_SRC = {"mimo": lambda: _ttsprov.ready("mimo")}
-_TTS_SAVE_MODS = (("mimo", _ttsprov),)
+
+_TTS_ENABLED_SRC = {"mimo": lambda: bool(_ttsprov.get("enabled", "mimo")),
+                    "wan": lambda: bool(_ttsprov.get("enabled", "wan"))}
+_TTS_READY_SRC = {"mimo": lambda: _ttsprov.ready("mimo"),
+                  "wan": lambda: _ttsprov.ready("wan")}
+_TTS_SAVE_MODS = (("mimo", _ttsprov), ("wan", _ttsprov))
 
 _TTS_EXCLUSIVE_DONE = {"done": False}
 
@@ -2809,6 +2817,48 @@ def _agent_video_caps():
     return model, (all_limits.get(model) or {})
 
 
+def _agent_capability_manifest():
+    
+
+    _ip = _img_provider_now()
+    _isrc = _IMG_PROV_SRC.get(_ip, _IMG_PROV_SRC["agnes"])
+    _imodels = list(_isrc["models"]() or [])
+    _imodel = _agent_pinned_model("image", _imodels) or (_imodels[0] if _imodels else "")
+    _icap = (_imgen.CAPS.get(_imodel) or {}) if _imodel else {}
+    _parts = []
+    if _icap.get("tiers"):
+        _parts.append("档位 %s" % "/".join(_icap["tiers"]))
+    if _icap.get("max_ref_images") is not None:
+        _parts.append("参考图≤%s" % _icap["max_ref_images"])
+    _modes = [x for x, ok in (("文生图", _icap.get("can_t2i")),
+                              ("图生图", _icap.get("can_edit"))) if ok]
+    if _modes:
+        _parts.append("可" + "与".join(_modes))
+    if _icap.get("seed"):
+        _parts.append("支持 seed")
+    _ihint = "；".join(_parts) if _parts else "档位、画幅与参考图张数见当前界面选项"
+
+
+    _vp_state = _video_provider_state()
+    _vmodel, _vlim = _agent_video_caps()
+    _vhint = (_vlim or {}).get("note") or "时长、分辨率与参考素材上限见当前界面选项"
+
+
+    _tp = _tts_provider_now()
+    _tmodels = list(_ttsprov.models(_tp) or [])
+    _tmodel = _tmodels[0] if _tmodels else ""
+    _ahint = _ttsmodels.agent_hint_for(_tmodel, _tp)
+
+    return ("【本轮生效的生成能力】\n"
+            "· 图像：%s / %s —— %s\n"
+            "· 视频：%s / %s —— %s\n"
+            "· 音频：%s / %s —— %s"
+            % (_imgen.IMAGE_PROVIDER_LABELS.get(_ip, _ip), _imodel or "当前模型", _ihint,
+               _vp_state.get("label") or _vp_state.get("winner") or "当前家",
+               _vmodel or "当前模型", _vhint,
+               _ttsmodels.TTS_PROVIDER_LABELS.get(_tp, _tp), _tmodel or "当前模型", _ahint))
+
+
 def _agent_tools():
     
     tools = json.loads(json.dumps(AGENT_TOOLS, ensure_ascii=False))
@@ -2825,7 +2875,7 @@ def _agent_tools():
             props = ((fn.get("parameters") or {}).get("properties")) or {}
             if isinstance(props.get("size"), dict):
                 props["size"]["enum"] = sizes
-                props["size"]["description"] = "分辨率，缺省 1K（可选值随生图服务商与模型变化）"
+                props["size"]["description"] = "分辨率，可选值随当前图像模型变化"
             if isinstance(props.get("ratio"), dict):
                 props["ratio"]["enum"] = ratios
         if fn.get("name") == "generate_video":
@@ -2835,7 +2885,7 @@ def _agent_tools():
             vprops = ((fn.get("parameters") or {}).get("properties")) or {}
             if isinstance(vprops.get("seconds"), dict):
                 vprops["seconds"]["enum"] = [str(s) for s in range(_lo, _hi + 1)]
-                vprops["seconds"]["description"] = f"时长（秒），缺省 5（{_vmodel} 支持 {_lo}~{_hi}s）"
+                vprops["seconds"]["description"] = "时长（秒），可选值与缺省随当前视频模型变化"
             if isinstance(vprops.get("size"), dict) and _vlim.get("sizes"):
                 vprops["size"]["enum"] = list(_vlim["sizes"])
 
@@ -2857,7 +2907,7 @@ def _agent_tools():
             if isinstance(aprops.get("model"), dict):
                 aprops["model"]["enum"] = _tmodels
                 if _t0:
-                    aprops["model"]["description"] = "音频模型，缺省 %s" % _t0
+                    aprops["model"]["description"] = "音频模型 id，可选值见 enum，缺省当前生效模型"
             _preset = (_tcaps.get("preset") or {})
             if _preset.get("mode") == "list" and isinstance(aprops.get("preset_voice"), dict):
                 _pvs = [v.get("id") for v in (_preset.get("voices") or []) if v.get("id")]
@@ -2871,9 +2921,24 @@ def _agent_tools():
             if _sp and isinstance(aprops.get("speed"), dict):
                 _opts = _sp.get("options") or []
                 aprops["speed"]["enum"] = list(_opts) if _opts else []
-                aprops["speed"]["description"] = "语速（可选值随模型）"
+                aprops["speed"]["description"] = "语速，可选值见 enum"
             else:
                 aprops.pop("speed", None)
+
+
+
+            _ref_props = aprops
+            if "reference_audios" not in _ref_props:
+                _items = ((aprops.get("audios") or {}).get("items")) or {}
+                _ref_props = ((_items.get("properties")) or {}) or _ref_props
+            _max_refs = int(((_tcaps.get("ref") or {}).get("maxRefs")) or 0)
+            if _max_refs > 1:
+                if isinstance(_ref_props.get("reference_audios"), dict):
+                    _ref_props["reference_audios"]["maxItems"] = _max_refs
+                    _ref_props["reference_audios"]["description"] = (
+                        "多条参考音频站内 URL，按引用顺序排列，最多 %d 条" % _max_refs)
+            else:
+                _ref_props.pop("reference_audios", None)
 
 
 
@@ -3079,20 +3144,22 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "generate_video",
-            "description": "根据提示词生成一段视频。用于「生成视频 / 做一段短片 / 出片」这类需求。",
+            "description": "根据提示词生成一段视频，返回可引用的视频素材。用于「生成视频 / 做一段短片 / 出片」这类需求。"
+                           "生成模式、时长、分辨率、画幅，以及参考图/音频/视频与首尾帧是否可用、各多少条，"
+                           "随当前视频模型变化，按本轮注入的能力说明填写。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "prompt": {"type": "string", "description": "扩写后的具体画面描述"},
-                    "mode": {"type": "string", "enum": ["text", "reference", "keyframe"], "description": "生成模式，缺省 text"},
-                    "seconds": {"type": "string", "enum": ["4", "5", "6", "7", "8", "9", "10", "11", "12"], "description": "时长（秒），缺省 5"},
-                    "size": {"type": "string", "enum": ["720P", "1080P", "1K", "2K"]},
-                    "aspect_ratio": {"type": "string", "enum": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]},
-                    "images": {"type": "array", "items": {"type": "string"}, "description": "参考图 URL（reference 模式）"},
-                    "audios": {"type": "array", "items": {"type": "string"}, "description": "参考音频 URL"},
-                    "videos": {"type": "array", "items": {"type": "string"}, "description": "参考视频 URL"},
-                    "first_frame": {"type": "string", "description": "首帧图 URL（keyframe 模式）"},
-                    "last_frame": {"type": "string", "description": "尾帧图 URL（keyframe 模式）"}
+                    "mode": {"type": "string", "enum": ["text", "reference", "keyframe"], "description": "生成模式（可选值随当前视频模型变化）"},
+                    "seconds": {"type": "string", "enum": ["4", "5", "6", "7", "8", "9", "10", "11", "12"], "description": "时长（秒），可选值与缺省随当前视频模型变化"},
+                    "size": {"type": "string", "enum": ["720P", "1080P", "1K", "2K"], "description": "分辨率（可选值随当前视频模型变化）"},
+                    "aspect_ratio": {"type": "string", "enum": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"], "description": "画幅（可选值随当前视频模型变化）"},
+                    "images": {"type": "array", "items": {"type": "string"}, "description": "参考图 URL（是否支持及条数上限见本轮能力说明）"},
+                    "audios": {"type": "array", "items": {"type": "string"}, "description": "参考音频 URL（是否支持及条数上限见本轮能力说明）"},
+                    "videos": {"type": "array", "items": {"type": "string"}, "description": "参考视频 URL（是否支持及条数上限见本轮能力说明）"},
+                    "first_frame": {"type": "string", "description": "首帧图 URL（是否支持见本轮能力说明）"},
+                    "last_frame": {"type": "string", "description": "尾帧图 URL（是否支持见本轮能力说明）"}
                 },
                 "required": ["prompt"]
             }
@@ -3123,14 +3190,16 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "generate_image",
-            "description": "根据提示词生成一张图片。用于「画一张图 / 生成图片 / 出素材图」这类需求。不用于长视频流程中的素材修改——长视频素材必须用 generate_longvideo_assets 生成或重绘。",
+            "description": "根据提示词生成一张图片，返回可引用的图片素材。用于「画一张图 / 生成图片 / 出素材图」这类需求。"
+                           "不用于长视频流程中的素材修改——长视频素材必须用 generate_longvideo_assets 生成或重绘。"
+                           "分辨率、画幅、参考图张数随当前图像模型变化，按本轮注入的能力说明填写。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "prompt": {"type": "string", "description": "扩写后的画面描述"},
-                    "size": {"type": "string", "enum": ["1K", "2K", "3K", "4K"], "description": "分辨率，缺省 1K"},
-                    "ratio": {"type": "string", "enum": ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9"]},
-                    "images": {"type": "array", "items": {"type": "string"}, "description": "参考图 URL（图生图）"}
+                    "size": {"type": "string", "enum": ["1K", "2K", "3K", "4K"], "description": "分辨率（可选值随当前图像模型变化）"},
+                    "ratio": {"type": "string", "enum": ["1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9"], "description": "画幅（可选值随当前图像模型变化）"},
+                    "images": {"type": "array", "items": {"type": "string"}, "description": "参考图 URL（图生图；张数上限见本轮能力说明）"}
                 },
                 "required": ["prompt"]
             }
@@ -3140,33 +3209,29 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "generate_audio",
-            "description": "根据文本生成一段语音。用于「配音 / 让角色说话 / 朗读旁白 / 生成一段音频」这类需求。"
-                           "**三种模型分工不同，按用户诉求选，别一律用默认**："
-                           "① 官方配音（缺省）：从 preset_voice 里挑预置音色；"
-                           "② 参考配音（voiceclone）：给 voice_id（音色库里的音色）**或 reference_audio（用户上传/提供的参考音频 url）**，二者必须有一个；"
-                           "③ 自定义配音（voicedesign）：把音色描述写进 voice_desc（如「低沉的老年男声，语速偏慢」），此时不要传 preset_voice。"
-                           "用户点名要某个角色的声音 → 先查音色库有没有该音色，有就 voiceclone+voice_id；"
-                           "用户描述的是一种声音特征（年龄/性别/质感）→ voicedesign+voice_desc。"
-                           "**语气/情绪/唱歌走 tags 参数**（官方标签语法：`()`、`（）`、`[]` 三种写法**任选**，"
-                           "对任何标签都通用），"
-                           "如 tags=[\"悲伤\",\"东北话\"]；**标签不必照抄词表，可按角色气质自由写**（如「疲惫但强撑」）。"
-                           "例外：唱歌传 tags=[\"唱歌\"]，**只有官方配音(mimo-v2.5-tts)支持**，另两个模型会报错。",
+            "description": "根据文本生成一段语音，返回可直接引用的音频素材。"
+                           "当分镜或剧本需要人物说话、旁白解说、演唱，或多角色对话、带场景环境音的音频时调用；"
+                           "text 只填要念的正文与场景描述，不带角色名标记以外的动作描述。"
+                           "本工具生成普通音频素材；长视频分镜里的角色声线必须用 generate_longvideo_audio，两者不可混用。"
+                           "语气/情绪通过 tags 参数传，写法是把标签用括号括起来：`()`、`（）`、`[]` 三种写法任选，对任何标签通用，"
+                           "如 `(压着火气)`、`（东北话）`、`[叹气]`；裸词不生效，只给裸词时工具会补括号。"
+                           "标签不必照抄词表，可按角色气质自由描述（如「疲惫但强撑」）。"
+                           "音色来源、可填参数，以及当前模型对 tags 的具体支持情况，全部按本轮注入的能力说明填写，不要凭经验猜参数。",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "text": {"type": "string", "description": "要朗读的文字（只给正文，不要带角色名和动作描述）"},
-                    "model": {"type": "string", "enum": [], "description": "音频模型，缺省用当前生效模型"},
-                    "voice_id": {"type": "string", "description": "音色库里的音色 id。**仅 voiceclone（参考配音）用**；与 reference_audio 二选一，不要同时传 preset_voice / voice_desc"},
-                    "reference_audio": {"type": "string", "description": "参考音频的站内 URL（用户上传或提供的音频素材，形如 /assets/… 或 /api/tts/file/…）。**仅 voiceclone（参考配音）用**，与 voice_id 二选一"},
-                    "preset_voice": {"type": "string", "enum": [], "description": "厂商预置音色 id。**仅官方配音（mimo-v2.5-tts）用**"},
-                    "voice_desc": {"type": "string", "description": "音色描述（文字）。**仅 voicedesign（自定义配音）用**，如「低沉的老年男声，语速偏慢」；用它时不要传 preset_voice / voice_id"},
+                    "text": {"type": "string", "description": "要朗读的正文（只给正文，不带角色名和动作描述）；next 音色描述也写这里，须用括号括起来"},
+                    "model": {"type": "string", "enum": [], "description": "音频模型 id，可选值见 enum，缺省当前生效模型"},
+                    "voice_id": {"type": "string", "description": "音色库里的音色 id"},
+                    "reference_audio": {"type": "string", "description": "参考音频站内 URL（单条）"},
+                    "reference_audios": {"type": "array", "items": {"type": "string"},
+                                         "description": "多条参考音频站内 URL，按引用顺序排列；"
+                                                        "条数上限见本轮能力说明，仅声明多参考的模型支持"},
+                    "preset_voice": {"type": "string", "enum": [], "description": "厂商预置音色 id，可选值见 enum"},
+                    "voice_desc": {"type": "string", "description": "音色描述文字（年龄/性别/质感等）"},
                     "tags": {"type": "array", "items": {"type": "string"},
-                             "description": "语气/风格标签（可多个，可自由描述，不必照抄词表）：常用词如 开心/悲伤/愤怒/温柔/高冷/磁性/清亮/御姐音/大叔音/东北话/四川话/粤语/语速加快/紧张/疲惫/撒娇/气声/颤抖；也可以写自己的（如「疲惫但强撑」「压着火气」）。"
-                                            "**官方只认带括号的标签，裸词不生效**：`()`、`（）`、`[]` 三种写法任选其一（对任何标签通用），"
-                                            "例如 `(压着火气)`、`（东北话）`、`[叹气]` 都合法；裸写「压着火气」不生效。"
-                                            "可以直接把带括号的完整标签传进来（工具原样使用、不改形态）；只给裸词时工具会按规则补括号。"
-                                            "例外：「唱歌」是硬能力，只有官方配音(mimo-v2.5-tts)支持，其它模型传了会报错。"},
-                    "speed": {"type": "number", "enum": [], "description": "语速（仅部分模型支持）"}
+                             "description": "语气/风格标签；括号语法 `()`/`（）`/`[]`，裸词不生效；具体支持情况见本轮能力说明"},
+                    "speed": {"type": "number", "enum": [], "description": "语速，可选值见 enum"}
                 },
                 "required": ["text"]
             }
@@ -3213,9 +3278,11 @@ AGENT_TOOLS = [
                 "并返回每段音频的 URL 预览。本工具只生音频、不建任务。生成后把音频展示给用户，"
                 "等用户确认无误，再用 submit_longvideo_job 一并提交。"
                 "支持按角色绑定（owner）：声线会自动对到分镜中对应角色，无需在提示词里手写字面音。"
-                "支持局部重生成：清单中已带 url 的项会保留、不重复生成；需重做的项保留 owner/text/voice_desc 但不带 url。"
+                "支持局部重生成：清单中已带 url 的项会保留、不重复生成；需重做的项保留 owner/text 及原音色参数但不带 url。"
                 "用户要求修改某条声线时，必须继续调用本工具，严禁用 generate_audio 处理长视频声线素材"
                 "（那样音频不会进入长视频素材清单、分镜也无法绑定角色）。"
+                "语气标签格式同 generate_audio（括号语法，裸词不生效）；音色来源、可填参数与 tags 支持情况按本轮能力说明填写，"
+                "不同角色必须各用自己那条音色描述，不得共用或省略。"
             ),
             "parameters": {
                 "type": "object",
@@ -3228,14 +3295,17 @@ AGENT_TOOLS = [
                             "properties": {
                                 "owner": {"type": "string", "description": "归属角色 label（须与素材清单里的角色 label 一致，用于分镜自动绑定声线）"},
                                 "label": {"type": "string", "description": "声线名（可选，如「三花猫声音」；不填默认用 owner）"},
-                                "text": {"type": "string", "description": "该角色的台词 / 旁白文本（只给正文，不要带角色名和动作描述）"},
-                                "preset_voice": {"type": "string", "enum": [], "description": "厂商预置音色 id（官方配音用）"},
-                                "voice_id": {"type": "string", "description": "音色库里的音色 id（参考配音 voiceclone 用）"},
-                                "reference_audio": {"type": "string", "description": "参考音频站内 URL（参考配音 voiceclone 用，与 voice_id 二选一）"},
-                                "voice_desc": {"type": "string", "description": "音色描述，填第3步素材清单该角色条目下「音色描述」的原文（如「性别男，年龄38，语调低沉温和，音高偏低，语速中等偏慢，口音无」）；自定义配音（voicedesign）用，不同角色必须各用自己那条，不得共用或省略"},
-                                "model": {"type": "string", "description": "音频模型 id。不填时后端按有无 voice_desc 自动选自定义配音模型（当前生效家里名字以 voicedesign 结尾的那个）；显式填则按所填执行。默认官方配音不消费音色描述"},
-                                "tags": {"type": "array", "items": {"type": "string"}, "description": "语气/风格标签，如 (悲伤)/(东北话)；裸词不生效，需带括号"},
-                                "speed": {"type": "number", "enum": [], "description": "语速（仅部分模型支持）"}
+                                "text": {"type": "string", "description": "该角色的台词 / 旁白文本（只给正文，不带角色名和动作描述）"},
+                                "preset_voice": {"type": "string", "enum": [], "description": "厂商预置音色 id，可选值见 enum"},
+                                "voice_id": {"type": "string", "description": "音色库里的音色 id"},
+                                "reference_audio": {"type": "string", "description": "参考音频站内 URL（单条）"},
+                                "reference_audios": {"type": "array", "items": {"type": "string"},
+                                                     "description": "多条参考音频站内 URL，按引用顺序排列；"
+                                                                    "条数上限见本轮能力说明，仅声明多参考的模型支持"},
+                                "voice_desc": {"type": "string", "description": "音色描述文字，填第3步素材清单该角色条目下「音色描述」的原文；不同角色必须各用自己那条，不得共用或省略；如何消费见本轮能力说明"},
+                                "model": {"type": "string", "enum": [], "description": "音频模型 id，可选值见 enum，缺省当前生效模型"},
+                                "tags": {"type": "array", "items": {"type": "string"}, "description": "语气/风格标签；括号语法 `()`/`（）`/`[]`，裸词不生效；是否支持见本轮能力说明"},
+                                "speed": {"type": "number", "enum": [], "description": "语速，可选值见 enum"}
                             },
                             "required": ["owner", "text"]
                         }
@@ -3880,6 +3950,15 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
         _vid = str(a.get("voice_id") or "").strip()
 
 
+
+        _ref_raw = str(a.get("reference_audio") or "").strip()
+        _ref_many = a.get("reference_audios") or []
+        if not isinstance(_ref_many, list):
+            _ref_many = []
+        _ref_many = [str(x).strip() for x in _ref_many if str(x).strip()]
+        _ref_list = _ref_many if _ref_many else ([_ref_raw] if _ref_raw else [])
+
+
         if not _mid and _vdesc:
             _mid = next((m for m in _models if str(m).endswith("voicedesign")), _mid)
         try:
@@ -3888,14 +3967,25 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
         except Exception:
             _tcaps = {}
         _ref_mode = ((_tcaps.get("ref") or {}).get("mode") if _tcaps else None)
-        if _ref_mode == "required" and not _vid:
+
+
+
+        _has_design = bool(_tcaps.get("design") and _vdesc)
+        if _ref_mode == "required" and not (_vid or _ref_list or _pvoice or _has_design):
             failed.append({"label": _label,
-                           "error": "该音频模型是「参考配音」，必须给 voice_id（音色库里的音色）"})
+                           "error": "该模型需要一种音色来源：voice_id、reference_audio / reference_audios、"
+                                    "preset_voice 或 voice_desc 四者之一"})
             continue
         if _tmid.endswith("voicedesign") and not _vdesc:
             failed.append({"label": _label, "error": "自定义配音（voicedesign）必须给 voice_desc"})
             continue
-        _ref_path, _voice_name = "", "系统默认音色"
+        _max_refs = int(((_tcaps.get("ref") or {}).get("maxRefs")) or 0)
+        if _max_refs > 0 and len(_ref_list) > _max_refs:
+            failed.append({"label": _label,
+                           "error": "当前模型最多 %d 条参考音频，收到 %d 条" % (_max_refs, len(_ref_list))})
+            continue
+        _ref_path, _ref_data_url, _voice_name = "", "", "系统默认音色"
+        _ref_paths, _ref_data_urls = [], []
         if _vid:
             try:
                 _vrow = _ttsclient.get_voice_row(_vid)
@@ -3906,6 +3996,22 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
                 continue
             _ref_path = _vrow.get("audio_path") or ""
             _voice_name = _vrow.get("name") or _voice_name
+        elif _ref_list:
+            _ref_paths, _ref_data_urls, _ref_err = _agent_ref_audios_payload(_ref_list, _max_refs)
+            if _ref_err:
+                failed.append({"label": _label, "error": _ref_err})
+                continue
+            _ref_path = _ref_paths[0] if _ref_paths else ""
+            _ref_data_url = _ref_data_urls[0] if _ref_data_urls else ""
+            _voice_name = "上传的参考音色"
+
+        if _ref_path and not _ref_data_url:
+            try:
+                _ref_data_url = _ttsclient.file_to_data_url(_ref_path)
+            except Exception:
+                pass
+        if _ref_data_url and not _ref_data_urls:
+            _ref_data_urls = [_ref_data_url]
         _tags = [str(t).strip() for t in (a.get("tags") or []) if str(t).strip()]
         _txt_spoken = _txt
         if _tags:
@@ -3928,7 +4034,10 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
         try:
             _c = _ttsclient.synthesize_candidate(
                 _txt_spoken, speed=a.get("speed") or 1,
-                reference_path=_ref_path, model_id=_mid,
+                reference_path=_ref_path,
+                reference_data_url=_ref_data_url,
+                reference_data_urls=_ref_data_urls,
+                model_id=_mid,
                 voice_desc=_vdesc, preset_voice=_pvoice,
                 optimize_text_preview=False)
         except Exception as _e:
@@ -4169,6 +4278,16 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         _vid = str(args.get("voice_id") or "").strip()
 
 
+
+
+        _ref_raw = str(args.get("reference_audio") or "").strip()
+        _ref_many = args.get("reference_audios") or []
+        if not isinstance(_ref_many, list):
+            _ref_many = []
+        _ref_many = [str(x).strip() for x in _ref_many if str(x).strip()]
+        _ref_list = _ref_many if _ref_many else ([_ref_raw] if _ref_raw else [])
+
+
         try:
             _tp = _tts_provider_now()
             _tmid = _mid or ((_ttsprov.models(_tp) or [""])[0])
@@ -4176,14 +4295,25 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         except Exception:
             _tcaps = {}
         _ref_mode = ((_tcaps.get("ref") or {}).get("mode") if _tcaps else None)
-        if _ref_mode == "required" and not _vid:
+
+
+
+        _has_design = bool(_tcaps.get("design") and _vdesc)
+        if _ref_mode == "required" and not (_vid or _ref_list or _pvoice or _has_design):
             return {"kind": "error",
-                    "error": "该音频模型是「参考配音」，必须给 voice_id（音色库里的音色）；"
-                             "若用户只是描述声音特征，请改用 voicedesign 模型并传 voice_desc。"}, False
+                    "error": "该模型需要一种音色来源：voice_id（音色库音色）、"
+                             "reference_audio / reference_audios（用户上传音频的站内 URL）、"
+                             "preset_voice（官方预置音色）或 voice_desc（音色描述）四者之一。"}, False
         if _mid.endswith("voicedesign") and not _vdesc:
             return {"kind": "error",
                     "error": "自定义配音（voicedesign）必须给 voice_desc（如「低沉的老年男声，语速偏慢」）。"}, False
-        _ref_path, _voice_name = "", "系统默认音色"
+        _max_refs = int(((_tcaps.get("ref") or {}).get("maxRefs")) or 0)
+        if _max_refs > 0 and len(_ref_list) > _max_refs:
+            return {"kind": "error",
+                    "error": "当前模型最多 %d 条参考音频，收到 %d 条；"
+                             "请按 @voice1/2/3 的引用顺序只保留需要的几条。" % (_max_refs, len(_ref_list))}, False
+        _ref_path, _ref_data_url, _voice_name = "", "", "系统默认音色"
+        _ref_paths, _ref_data_urls = [], []
         if _vid:
             try:
                 _vrow = _ttsclient.get_voice_row(_vid)
@@ -4193,6 +4323,23 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
                 return {"kind": "error", "error": f"音色不存在：{_vid}"}, False
             _ref_path = _vrow.get("audio_path") or ""
             _voice_name = _vrow.get("name") or _voice_name
+        elif _ref_list:
+
+            _ref_paths, _ref_data_urls, _ref_err = _agent_ref_audios_payload(_ref_list, _max_refs)
+            if _ref_err:
+                return {"kind": "error", "error": _ref_err}, False
+            _ref_path = _ref_paths[0] if _ref_paths else ""
+            _ref_data_url = _ref_data_urls[0] if _ref_data_urls else ""
+            _voice_name = "上传的参考音色"
+
+
+        if _ref_path and not _ref_data_url:
+            try:
+                _ref_data_url = _ttsclient.file_to_data_url(_ref_path)
+            except Exception:
+                pass
+        if _ref_data_url and not _ref_data_urls:
+            _ref_data_urls = [_ref_data_url]
 
         _tags = [str(t).strip() for t in (args.get("tags") or []) if str(t).strip()]
         _txt_spoken = _txt
@@ -4208,6 +4355,8 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
                 _txt_spoken,
                 speed=args.get("speed") or 1,
                 reference_path=_ref_path,
+                reference_data_url=_ref_data_url,
+                reference_data_urls=_ref_data_urls,
                 model_id=_mid,
                 voice_desc=_vdesc,
                 preset_voice=_pvoice,
@@ -4514,6 +4663,11 @@ def _agent_asset_manifest(assets):
         "图片填 generate_video.images 或 generate_image.images，"
         "音频填 generate_video.audios，视频填 generate_video.videos，"
         "并把 mode 设为 reference（首帧/尾帧诉求则填 first_frame / last_frame，mode=keyframe）。"
+        "把上传的音频当作配音参考音色（复刻这段声音说话）时：普通配音填 generate_audio.reference_audio，"
+        "长视频声线填 generate_longvideo_audio 的 audios[].reference_audio；"
+        "二者都可直接填上面列出的音频 URL，与 voice_id 二选一。"
+        "模型支持多参考时（本轮能力说明写明上限），用 reference_audios 数组一次填多条、"
+        "按你要在 text 里 @voice1/@voice2/@voice3 引用的顺序排列；只传一条时用单条字段即可。"
         "长视频素材流程（第3～6步）另有专属填法：图片填 generate_longvideo_assets 的 assets[].images、"
         "沿用原图时填该项的 url；音频参考填 generate_longvideo_audio 的 audios[].reference_audio。"
         "长视频素材严禁改用 generate_image / generate_audio —— 那样生成的图 / 音频不进长视频素材清单，"
@@ -4596,6 +4750,41 @@ def _media_url_to_bytes(url):
             return _f.read(), _ext
     except OSError:
         return None, ""
+
+
+def _agent_ref_audio_payload(raw):
+    
+    raw = str(raw or "").strip()
+    if not raw:
+        return "", ""
+    try:
+        if raw.startswith("data:"):
+            data, ext, _ = _ttsclient.parse_audio_payload(raw)
+        else:
+            data, ext = _media_url_to_bytes(raw)
+            if not data:
+                return "", ""
+        rel = _ttsclient.create_reference(data, ext)
+        return rel, _ttsclient.file_to_data_url(rel)
+    except Exception as _e:
+        print(f"[warn] 助手参考音频读取失败: {_e}", flush=True)
+        return "", ""
+
+
+def _agent_ref_audios_payload(items, max_refs=0):
+    
+    paths, urls = [], []
+    for raw in (items or []):
+        p, du = _agent_ref_audio_payload(raw)
+        if not (p or du):
+            return [], [], "reference_audios 里有条目读不到：须为本轮素材清单里的站内 URL 或 data URI"
+        if p:
+            paths.append(p)
+        if du:
+            urls.append(du)
+        if max_refs > 0 and len(urls) >= max_refs:
+            break
+    return paths, urls, ""
 
 
 def _agent_user_message(text, assets):
@@ -5705,6 +5894,7 @@ def api_agent_stream():
 
 
     messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+    messages.append({"role": "system", "content": _agent_capability_manifest()})
     manifest = _agent_asset_manifest(assets)
     if manifest:
         messages.append({"role": "system", "content": manifest})
@@ -5859,6 +6049,7 @@ def api_agent():
 
 
     messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
+    messages.append({"role": "system", "content": _agent_capability_manifest()})
     manifest = _agent_asset_manifest(assets)
     if manifest:
         messages.append({"role": "system", "content": manifest})
@@ -7736,6 +7927,18 @@ def api_tts_provider_save():
     return _tts_save_provider(_ttsmodels.TTS_BASE_PROVIDER)
 
 
+@app.route("/api/tts/wan/provider", methods=["GET"])
+def api_tts_wan_provider_get():
+    
+    return jsonify(_ttsprov.config_snapshot("wan", masked=True))
+
+
+@app.route("/api/tts/wan/provider", methods=["POST"])
+def api_tts_wan_provider_save():
+    
+    return _tts_save_provider("wan")
+
+
 @app.route("/api/tts/mimo/provider", methods=["GET"])
 def api_tts_mimo_provider_get():
     
@@ -7860,6 +8063,11 @@ def api_wan_provider_save():
         snap = _wanprov.config_snapshot(masked=True)
     if data.get("enabled"):
         _img_apply_exclusive("wan")
+        snap = _wanprov.config_snapshot(masked=True)
+    if data.get("audio_enabled"):
+
+
+        _tts_apply_exclusive("wan")
         snap = _wanprov.config_snapshot(masked=True)
     if data.get("chat_models_enabled"):
         _provider.set_choice("llm", "wan")
@@ -8114,9 +8322,21 @@ def api_tts_generate():
     preset_voice = (data.get("preset_voice") or "").strip()
 
 
+    reference_audios = data.get("reference_audios") or []
+    if not isinstance(reference_audios, list):
+        reference_audios = []
+    _declared_max = ((_caps_mid.get("ref") or {}).get("maxRefs") or 0) if _caps_mid else 0
+    if _declared_max > 0 and len(reference_audios) > _declared_max:
+        return jsonify({"error": "参考音频最多 %d 段（当前模型「%s」的官方上限），收到 %d 段。"
+                                 % (_declared_max, _mid, len(reference_audios)),
+                        "code": "too_many_refs"}), 400
+
+
     voice_name = "系统默认音色"
     ref_path = ""
+    ref_paths = []
     ref_url = ""
+    ref_urls = []
     used_ref_source = "original"
     try:
         if _preset.get("mode") == "list":
@@ -8124,17 +8344,32 @@ def api_tts_generate():
 
             _pvs = _preset.get("voices") or []
             _pids = [v.get("id") for v in _pvs]
-            if not preset_voice:
+
+
+
+
+            if not preset_voice and not _preset.get("coexist"):
 
 
                 preset_voice = _preset.get("default") or (_pids[0] if _pids else "")
-            if preset_voice not in _pids:
-                return jsonify({
-                    "error": "厂商预置音色里没有「%s」。可选：%s。"
-                             % (preset_voice, "、".join(_pids)),
-                    "code": "bad_preset_voice"}), 400
-            voice_name = next((v.get("name") or v.get("id") for v in _pvs
-                               if v.get("id") == preset_voice), preset_voice)
+            _enrolled = False
+            if preset_voice and preset_voice not in _pids:
+
+
+
+
+
+                _enrolled = bool(_prov == "wan" and _caps_mid.get("enroll")
+                                 and _ttsclient.is_enrolled_voice(preset_voice, _mid))
+                if not _enrolled:
+                    return jsonify({
+                        "error": "厂商预置音色里没有「%s」。可选：%s。"
+                                 % (preset_voice, "、".join(_pids)),
+                        "code": "bad_preset_voice"}), 400
+            if preset_voice:
+                voice_name = (_ttsclient.enrolled_voice_label(preset_voice) if _enrolled else
+                              next((v.get("name") or v.get("id") for v in _pvs
+                                    if v.get("id") == preset_voice), preset_voice))
         elif preset_voice:
 
             return jsonify({
@@ -8149,22 +8384,46 @@ def api_tts_generate():
                 return jsonify({"error": "该音色缺少参考音频文件。"}), 400
             ref_url = f"/api/tts/file/{ref_path}"
             voice_name = vrow.get("name") or voice_name
-        elif reference_raw:
-            _data, _ext, _ = _ttsclient.parse_audio_payload(reference_raw)
+        elif reference_raw or reference_audios:
 
-            ref_path = _ttsclient.create_reference(_data, _ext)
-            ref_url = f"/api/tts/file/{ref_path}"
 
-            voice_name = (data.get("voice_name") or "").strip() or "参考音色"
+            _ref_list = reference_audios if reference_audios else [reference_raw]
+            _ref_names = data.get("reference_names") or []
+            if not isinstance(_ref_names, list):
+                _ref_names = []
+            _paths, _urls = [], []
+            for _i, _raw in enumerate(_ref_list):
+                if not _raw:
+                    continue
+                _data, _ext, _ = _ttsclient.parse_audio_payload(_raw)
+                _p = _ttsclient.create_reference(_data, _ext)
+                _paths.append(_p)
+                _urls.append(f"/api/tts/file/{_p}")
+            if not _paths:
+                return jsonify({"error": "参考音频数据为空。", "code": "bad_reference"}), 400
+            ref_paths = _paths
+            ref_path = _paths[0]
+            ref_urls = _urls
+            ref_url = _urls[0]
+
+
+            _first_name = (str(_ref_names[0]).strip() if _ref_names else "")
+            voice_name = _first_name or (data.get("voice_name") or "").strip() or "参考音色"
             used_ref_source = "original"
 
 
 
 
-        if not ref_path and _ref_mode == "required":
+
+
+
+
+        _voice_desc = (data.get("voice_desc") or "").strip()
+        _has_design = bool(_caps_mid.get("design") and _voice_desc)
+        if not ref_path and not preset_voice and not _has_design and _ref_mode == "required":
             return jsonify({
                 "error": "当前音频服务商（%s）下的模型「%s」必须指定音色："
-                         "请从音色库选一个音色，或上传一段参考音频。"
+                         "请从音色库选一个音色、上传一段参考音频，或填写音色描述。"
                          % (_ttsmodels.TTS_PROVIDER_LABELS.get(_prov, _prov), _mid),
                 "code": "bad_reference"}), 400
 
@@ -8172,7 +8431,7 @@ def api_tts_generate():
 
 
 
-        if _ref_mode == "none" and (voice_id or reference_raw):
+        if _ref_mode == "none" and (voice_id or reference_raw or reference_audios):
             _hint = ("该模型用的是厂商预置音色（在「官方音色」里选）"
                      if _preset.get("mode") == "list" else "该模型靠音色描述生成音色")
             return jsonify({
@@ -8193,7 +8452,8 @@ def api_tts_generate():
         elif optimize is False or optimize == "false" or optimize == 0 or optimize == "0":
             opt_val = False
         job = _ttsclient.create_job(text, speed=speed, voice_name=voice_name,
-                                    ref_path=ref_path, count=count, model_id=_mid,
+                                    ref_path=ref_path, ref_paths=ref_paths,
+                                    count=count, model_id=_mid,
                                     voice_desc=(data.get("voice_desc") or "").strip(),
                                     preset_voice=preset_voice,
 
@@ -8202,7 +8462,7 @@ def api_tts_generate():
 
         _ttsclient.start_job(job["id"], count=count, optimize_text_preview=opt_val,
                              caps={"caps": _caps_mid, "param_cap": _ttsmodels.param_cap_map()})
-        return jsonify({"ok": True, "job": job, "ref_url": ref_url,
+        return jsonify({"ok": True, "job": job, "ref_url": ref_url, "ref_urls": ref_urls,
                         "voice_name": voice_name, "ref_source": used_ref_source,
                         "preset_voice": preset_voice,
                         "model_id": _mid, "provider": _prov,
@@ -8248,6 +8508,60 @@ def api_tts_voices_list():
                     "options": {"gender": list(_ttsclient._GENDER),
                                 "age": list(_ttsclient._AGE),
                                 "dialect": list(_ttsclient._DIALECT)}})
+
+
+@app.route("/api/tts/enrolled_voices", methods=["GET"])
+def api_tts_enrolled_voices():
+    
+    voices, cloud_error = _ttsclient.list_enrolled_voices_ex(
+        model_id=request.args.get("model_id") or None)
+    return jsonify({"ok": True, "voices": voices, "cloud_error": cloud_error})
+
+
+@app.route("/api/tts/enrolled/preview/<path:voice_id>", methods=["GET"])
+def api_tts_enrolled_preview(voice_id):
+    
+    try:
+        data = _ttsclient.preview_enrolled_voice(
+            voice_id, model_id=request.args.get("model_id") or "")
+    except _ttsclient.TtsError as e:
+        return jsonify({"error": e.message, "code": e.code}), 400
+    resp = Response(data, mimetype="audio/mpeg")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.route("/api/tts/enrolled_voices/<path:voice_id>", methods=["PATCH"])
+def api_tts_enrolled_alias(voice_id):
+    
+    data = request.get_json(silent=True) or {}
+    try:
+        alias = _ttsclient.set_enrolled_voice_alias(voice_id, data.get("alias") or "")
+    except _ttsclient.TtsError as e:
+        return jsonify({"error": e.message, "code": e.code}), 400
+    return jsonify({"ok": True, "alias": alias})
+
+
+@app.route("/api/tts/enrolled_voices/<path:voice_id>", methods=["DELETE"])
+def api_tts_enrolled_delete(voice_id):
+    
+    try:
+        _ttsclient.delete_enrolled_voice(voice_id)
+    except _ttsclient.TtsError as e:
+        return jsonify({"error": e.message, "code": e.code}), 400
+    return jsonify({"ok": True})
+
+
+@app.route("/api/tts/enrolled_voices/<path:voice_id>/update", methods=["POST"])
+def api_tts_enrolled_update(voice_id):
+    
+    data = request.get_json(silent=True) or {}
+    audio = data.get("audio") or data.get("reference_audio") or ""
+    try:
+        _ttsclient.update_enrolled_voice_sample(voice_id, audio)
+    except _ttsclient.TtsError as e:
+        return jsonify({"error": e.message, "code": e.code}), 400
+    return jsonify({"ok": True})
 
 
 @app.route("/api/tts/voices", methods=["POST"])

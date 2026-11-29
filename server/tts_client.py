@@ -1,6 +1,7 @@
 
 import base64
 import binascii
+import hashlib
 import json
 import mimetypes
 import os
@@ -146,6 +147,11 @@ def init_audio_db():
 
 
                 "ALTER TABLE jobs ADD COLUMN origin_view TEXT DEFAULT ''",
+
+
+
+
+                "ALTER TABLE jobs ADD COLUMN ref_paths TEXT DEFAULT '[]'",
             ):
                 try:
                     conn.execute(_sql)
@@ -160,7 +166,8 @@ def init_audio_db():
                     text       TEXT NOT NULL,
                     speed      REAL DEFAULT 1.0,
                     voice_name TEXT DEFAULT '',
-                    ref_path   TEXT DEFAULT '',                  -- 参考音频副本（storage/tts_ref/）
+                    ref_path   TEXT DEFAULT '',                  -- 参考音频副本（storage/tts_ref/），第一条（兼容）
+                    ref_paths  TEXT DEFAULT '[]',                -- 全部参考音频副本（JSON 数组，@ 多素材用）
                     model_id   TEXT DEFAULT '',                  -- 本次用的模型（能力表里的 id，或用户自填名）
                     voice_desc TEXT DEFAULT '',                  -- 专业模式「音色描述」（→ user，不出声）
                     preset_voice TEXT DEFAULT '',                -- 厂商预置音色 id（官方配音；无本地文件）
@@ -169,6 +176,40 @@ def init_audio_db():
                     candidates TEXT DEFAULT '[]',                 -- JSON 数组
                     errors     TEXT DEFAULT '[]',                 -- JSON 数组
                     created_at REAL,
+                    updated_at REAL
+                )
+                """
+            )
+
+
+
+
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS wan_enrollments (
+                    sample_sha1  TEXT NOT NULL,                  -- 参考音频字节的 sha1（内容相同即复用）
+                    target_model TEXT NOT NULL,                  -- 绑定模型（plus/flash 各注册各的）
+                    voice_id     TEXT NOT NULL,                  -- 云端音色 id
+                    sample_rel   TEXT DEFAULT '',                -- 注册时的参考样本路径（仅留作来源记录；试听一律走云端 voice_id，不读本地样本）
+                    created_at   REAL,
+                    PRIMARY KEY (sample_sha1, target_model)
+                )
+                """
+            )
+
+
+            try:
+                conn.execute("ALTER TABLE wan_enrollments ADD COLUMN sample_rel TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
+
+
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS wan_voice_aliases (
+                    voice_id   TEXT PRIMARY KEY,
+                    alias      TEXT DEFAULT '',
                     updated_at REAL
                 )
                 """
@@ -360,8 +401,332 @@ def _call_upstream(intent):
         raise TtsError(e.message, code=e.code, status=e.status)
 
 
+def _ensure_enrolled_voice(cfg, target_model, ref_data_url, sample_rel=""):
+    
+    data_uri = (ref_data_url or "").strip()
+    if not data_uri:
+        raise TtsError("该模型需要一段参考音频（音色复刻）。请从音色库选择或上传参考音频。",
+                       code="bad_reference")
+    if not data_uri.startswith("data:"):
+        raise TtsError("参考音频格式不对（需要 data URI）。", code="bad_reference")
+    try:
+        raw = base64.b64decode(data_uri.split(",", 1)[1])
+    except Exception:
+        raise TtsError("参考音频无法解码。", code="bad_reference")
+    sha = hashlib.sha1(raw).hexdigest()
+
+    with _LOCK:
+        conn = _conn()
+        try:
+            row = conn.execute(
+                "SELECT voice_id FROM wan_enrollments WHERE sample_sha1=? AND target_model=?",
+                (sha, target_model)).fetchone()
+            if row and row["voice_id"]:
+
+
+                if sample_rel and not (row["sample_rel"] if "sample_rel" in row.keys() else ""):
+                    conn.execute(
+                        "UPDATE wan_enrollments SET sample_rel=? WHERE sample_sha1=? AND target_model=?",
+                        (sample_rel, sha, target_model))
+                    conn.commit()
+                return row["voice_id"]
+        finally:
+            conn.close()
+
+
+        try:
+            voice_id = _adapters.enroll_wan_voice(
+                cfg["base_url"], cfg["key"], target_model, data_uri, prefix=sha[:8])
+        except _adapters.UpstreamError as e:
+            raise TtsError(e.message, code=e.code, status=e.status)
+        conn = _conn()
+        try:
+            conn.execute(
+                "INSERT OR REPLACE INTO wan_enrollments(sample_sha1,target_model,voice_id,sample_rel,created_at) "
+                "VALUES(?,?,?,?,?)", (sha, target_model, voice_id, sample_rel, time.time()))
+            conn.commit()
+        finally:
+            conn.close()
+        return voice_id
+
+
+def _wan_cloud_voices(cfg):
+    
+    try:
+        return _adapters.list_wan_voices(cfg["base_url"], cfg["key"]), ""
+    except _adapters.UpstreamError as e:
+        return [], e.message
+    except Exception as e:
+        return [], "云端音色列表读取失败：%s: %s" % (type(e).__name__, e)
+
+
+def _ensure_designed_voice(cfg, target_model, voice_prompt, preview_text=""):
+    
+    prompt = (voice_prompt or "").strip()
+    if not prompt:
+        raise TtsError("请填写音色描述。", code="bad_reference")
+    sha = "desc:" + hashlib.sha1(prompt.encode("utf-8")).hexdigest()
+    with _LOCK:
+        conn = _conn()
+        try:
+            row = conn.execute(
+                "SELECT voice_id FROM wan_enrollments WHERE sample_sha1=? AND target_model=?",
+                (sha, target_model)).fetchone()
+            if row and row["voice_id"]:
+                return row["voice_id"]
+
+            try:
+                voice_id = _adapters.design_wan_voice(
+                    cfg["base_url"], cfg["key"], target_model, prompt,
+                    preview_text or getattr(_tmodels, "_WAN_DESIGN_PREVIEW_TEXT", ""),
+                    prefix="vd" + sha[5:11])
+            except _adapters.UpstreamError as e:
+                raise TtsError(e.message, code=e.code, status=e.status)
+            conn.execute(
+                "INSERT OR REPLACE INTO wan_enrollments(sample_sha1,target_model,voice_id,sample_rel,created_at) "
+                "VALUES(?,?,?,?,?)", (sha, target_model, voice_id, "", time.time()))
+            conn.commit()
+            return voice_id
+        finally:
+            conn.close()
+
+
+def list_enrolled_voices_ex(model_id=""):
+    
+    init_audio_db()
+    cfg = cfg_now()
+    if cfg.get("provider") != "wan" or not cfg.get("key"):
+        return [], ""
+    cloud, err = _wan_cloud_voices(cfg)
+    with _LOCK:
+        conn = _conn()
+        try:
+            local = {}
+            for r in conn.execute("SELECT * FROM wan_enrollments"):
+                d = dict(r)
+                local[d.get("voice_id") or ""] = d
+            aliases = {}
+            for r in conn.execute("SELECT voice_id, alias FROM wan_voice_aliases"):
+                aliases[r["voice_id"]] = r["alias"] or ""
+        finally:
+            conn.close()
+    out = []
+    for v in cloud:
+
+        vid = v.get("voice_id") or ""
+        parts = vid.split("-")
+
+
+        mid = parts[-2] if len(parts) >= 2 else (vid[-8:] if vid else "")
+        d = local.get(vid) or {}
+        default_label = "注册音色 " + mid
+        alias = aliases.get(vid) or ""
+        from urllib.parse import quote
+        out.append({
+            "id": ((d.get("sample_sha1") or vid)[:12]),
+            "voice_id": vid,
+            "target_model": v.get("target_model") or "",
+            "label": alias or default_label,
+            "alias": alias,
+            "default_label": default_label,
+            "short_id": vid[-8:] if vid else "",
+            "status": v.get("status") or "UNKNOWN",
+            "gmt_create": v.get("gmt_create") or "",
+            "audio_url": "",
+            "preview_url": ("/api/tts/enrolled/preview/" + quote(vid, safe="")
+                            + "?model_id=" + quote(model_id or v.get("target_model") or "", safe="")),
+            "local_mapping": bool(d),
+            "source": "cloud",
+        })
+    return out, err
+
+
+def list_enrolled_voices(model_id=""):
+    
+    return list_enrolled_voices_ex(model_id)[0]
+
+
+def enrolled_voice_label(voice_id):
+    
+    vid = (voice_id or "").strip()
+    init_audio_db()
+    with _LOCK:
+        conn = _conn()
+        try:
+            row = conn.execute(
+                "SELECT alias FROM wan_voice_aliases WHERE voice_id=?", (vid,)).fetchone()
+        finally:
+            conn.close()
+    if row and row["alias"]:
+        return row["alias"]
+    parts = vid.split("-")
+    mid = parts[-2] if len(parts) >= 2 else (vid[-8:] if vid else "")
+    return "注册音色 " + mid
+
+
+def is_enrolled_voice(voice_id, model_id=""):
+    
+    vid = (voice_id or "").strip()
+    if not vid:
+        return False
+    init_audio_db()
+    with _LOCK:
+        conn = _conn()
+        try:
+            row = conn.execute(
+                "SELECT voice_id FROM wan_enrollments WHERE voice_id=?", (vid,)).fetchone()
+        finally:
+            conn.close()
+    if row:
+        return True
+    cfg = cfg_now()
+    if cfg.get("provider") != "wan" or not cfg.get("key"):
+        return False
+    cloud, _ = _wan_cloud_voices(cfg)
+    return any(v.get("voice_id") == vid and v.get("status") == "OK" for v in cloud)
+
+
+def set_enrolled_voice_alias(voice_id, alias=""):
+    
+    vid = (voice_id or "").strip()
+    if not vid:
+        raise TtsError("缺少音色 ID，无法设置显示名。", code="bad_request")
+    name = (alias or "").strip()
+    if len(name) > 40:
+        raise TtsError("显示名最多 40 个字符。", code="bad_request")
+    init_audio_db()
+    with _LOCK:
+        conn = _conn()
+        try:
+            if name:
+                conn.execute(
+                    "INSERT OR REPLACE INTO wan_voice_aliases(voice_id,alias,updated_at) "
+                    "VALUES(?,?,?)", (vid, name, time.time()))
+            else:
+                conn.execute("DELETE FROM wan_voice_aliases WHERE voice_id=?", (vid,))
+            conn.commit()
+        finally:
+            conn.close()
+    return name
+
+
+def _wan_manage_cfg():
+    
+    cfg = cfg_now()
+    if cfg.get("provider") != "wan":
+        raise TtsError("当前服务商不是百炼，注册音色不可用。", code="bad_provider")
+    if not cfg.get("key"):
+        raise TtsError("百炼密钥未配置，无法管理注册音色。", code="no_key")
+    return cfg
+
+
+def _wan_manage_hit(cfg, voice_id):
+    
+    vid = (voice_id or "").strip()
+    if not vid:
+        raise TtsError("缺少音色 ID。", code="bad_request")
+    cloud, err = _wan_cloud_voices(cfg)
+    hit = next((v for v in cloud if v.get("voice_id") == vid), None)
+    if not hit:
+        raise TtsError("云端没有这条注册音色。%s" % err, code="bad_reference")
+    return hit
+
+
+def delete_enrolled_voice(voice_id):
+    
+    cfg = _wan_manage_cfg()
+    vid = (voice_id or "").strip()
+    hit = _wan_manage_hit(cfg, vid)
+    try:
+        _adapters.delete_wan_voice(cfg["base_url"], cfg["key"], vid)
+    except _adapters.UpstreamError as e:
+        raise TtsError(e.message, code=e.code, status=e.status)
+    with _LOCK:
+        conn = _conn()
+        try:
+            conn.execute("DELETE FROM wan_enrollments WHERE voice_id=?", (vid,))
+            conn.execute("DELETE FROM wan_voice_aliases WHERE voice_id=?", (vid,))
+            conn.commit()
+        finally:
+            conn.close()
+    return True
+
+
+def update_enrolled_voice_sample(voice_id, audio_data_url):
+    
+    cfg = _wan_manage_cfg()
+    vid = (voice_id or "").strip()
+    hit = _wan_manage_hit(cfg, vid)
+    raw, _ext, data_url = parse_audio_payload(audio_data_url)
+    sha = hashlib.sha1(raw).hexdigest()
+    try:
+        _adapters.update_wan_voice(cfg["base_url"], cfg["key"], vid, data_url)
+    except _adapters.UpstreamError as e:
+        raise TtsError(e.message, code=e.code, status=e.status)
+    target_model = hit.get("target_model") or ""
+    with _LOCK:
+        conn = _conn()
+        try:
+            rows = conn.execute(
+                "SELECT target_model, sample_sha1 FROM wan_enrollments WHERE voice_id=?",
+                (vid,)).fetchall()
+            targets = []
+            for r in rows:
+                if not str(r["sample_sha1"] or "").startswith("desc:"):
+                    tm = r["target_model"] or target_model
+                    if tm and tm not in targets:
+                        targets.append(tm)
+            if not targets and target_model:
+                targets = [target_model]
+            conn.execute(
+                "DELETE FROM wan_enrollments WHERE voice_id=? "
+                "AND sample_sha1 NOT LIKE 'desc:%'", (vid,))
+            for tm in targets:
+                conn.execute(
+                    "INSERT OR REPLACE INTO wan_enrollments"
+                    "(sample_sha1,target_model,voice_id,sample_rel,created_at) "
+                    "VALUES(?,?,?,?,?)", (sha, tm, vid, "", time.time()))
+            conn.commit()
+        finally:
+            conn.close()
+    return True
+
+
+def preview_enrolled_voice(voice_id, model_id=""):
+    
+    cfg = cfg_now()
+    if cfg.get("provider") != "wan":
+        raise TtsError("当前服务商不是百炼，注册音色不可用。", code="bad_provider")
+    if not cfg.get("key"):
+        raise TtsError("百炼密钥未配置，无法远程试听。", code="no_key")
+    mid = (model_id or "").strip()
+    vid = (voice_id or "").strip()
+    if not mid or not vid:
+        raise TtsError("缺少音色或模型信息，无法试听。", code="bad_request")
+    cloud, err = _wan_cloud_voices(cfg)
+    hit = next((v for v in cloud if v.get("voice_id") == vid), None)
+    if not hit:
+        raise TtsError("云端没有这条注册音色。%s" % err, code="bad_reference")
+    if hit.get("status") != "OK":
+        raise TtsError("这条云端音色状态为 %s，暂不能试听。" % hit.get("status"),
+                       code="bad_reference")
+
+    mid = mid or (hit.get("target_model") or "").strip()
+    if not mid:
+        raise TtsError("云端音色没有绑定模型信息，无法试听。", code="bad_reference")
+    try:
+        data = _adapters.preview_wan_voice(cfg["base_url"], cfg["key"], mid, vid,
+                                           "您好，这是音色试听。")
+    except _adapters.UpstreamError as e:
+        raise TtsError(e.message, code=e.code, status=e.status)
+    if not data:
+        raise TtsError("云端试听没有返回音频。", code="http")
+    return data
+
+
 def synthesize(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path="",
-               model_id="", cfg=None, optimize_text_preview=None, voice_desc="", preset_voice=""):
+               model_id="", cfg=None, optimize_text_preview=None, voice_desc="", preset_voice="",
+               reference_data_urls=None):
     
     text = (text or "").strip()
     if not text:
@@ -380,6 +745,9 @@ def synthesize(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path=
         "ref_data_url": reference_data_url or "",
         "ref_path": reference_path or "",
 
+
+        "ref_data_urls": [u for u in (reference_data_urls or []) if u] or ([reference_data_url] if reference_data_url else []),
+
         "optimize_text_preview": optimize_text_preview,
 
         "voice_desc": voice_desc or "",
@@ -387,6 +755,22 @@ def synthesize(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path=
 
         "preset_voice": (preset_voice or "").strip(),
     }
+
+
+
+
+    _caps = intent["caps"] or {}
+    if _caps.get("enroll") and not intent["preset_voice"]:
+        if _caps.get("design") and intent["voice_desc"]:
+
+
+            _design = _caps["design"]
+            intent["preset_voice"] = _ensure_designed_voice(
+                cfg, mid, intent["voice_desc"], _design.get("preview_text", ""))
+        else:
+
+            intent["enrolled_voice"] = _ensure_enrolled_voice(cfg, mid, intent["ref_data_url"],
+                                                              sample_rel=intent["ref_path"])
     return _call_upstream(intent)
 
 
@@ -397,12 +781,17 @@ def optimize_preview(text, model_id="", cfg=None):
         return ""
     cfg = cfg or cfg_now()
     mid = resolve_model(cfg, model_id)
+    _caps = _tmodels.caps_for(mid, cfg["provider"])
+
+
+    if (_caps or {}).get("enroll"):
+        return ""
     intent = {
         "provider": cfg["provider"],
         "base_url": cfg["base_url"],
         "key": cfg["key"],
         "model": mid,
-        "caps": _tmodels.caps_for(mid, cfg["provider"]),
+        "caps": _caps,
         "text": text,
         "speed": _norm_speed(SPEED_DEFAULT),
         "ref_data_url": "",
@@ -420,11 +809,11 @@ def optimize_preview(text, model_id="", cfg=None):
 
 def synthesize_candidate(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path="",
                          model_id="", cfg=None, optimize_text_preview=None, voice_desc="",
-                         preset_voice=""):
+                         preset_voice="", reference_data_urls=None):
     
     res = synthesize(text, speed, reference_data_url, reference_path, model_id,
                      cfg=cfg, optimize_text_preview=optimize_text_preview, voice_desc=voice_desc,
-                     preset_voice=preset_voice)
+                     preset_voice=preset_voice, reference_data_urls=reference_data_urls)
     data = res.get("data") if isinstance(res, dict) else res
     spoken = (res.get("text") or "").strip() if isinstance(res, dict) else ""
     rel = _write_audio(data, "mp3", "tts_out")
@@ -457,6 +846,10 @@ def _job_to_dict(row):
         "count": row["count"] if "count" in row.keys() else None,
         "voice_name": row["voice_name"] or "",
         "ref_path": row["ref_path"] or "",
+
+
+        "ref_paths": (_load(row["ref_paths"]) if "ref_paths" in row.keys() else [])
+                     or ([row["ref_path"]] if row["ref_path"] else []),
 
 
         "model_id": (row["model_id"] if "model_id" in row.keys() else "") or "",
@@ -498,18 +891,20 @@ def _register_reference_asset(rel):
 
 
 def create_job(text, speed=SPEED_DEFAULT, voice_name="", ref_path="", count=2, model_id="", voice_desc="",
-               preset_voice="", origin_view=""):
+               preset_voice="", origin_view="", ref_paths=None):
     
     init_audio_db()
     jid = uuid.uuid4().hex[:12]
     now = time.time()
+    _all_refs = list(ref_paths) if ref_paths else ([ref_path] if ref_path else [])
     with _LOCK:
         conn = _conn()
         try:
             conn.execute(
-                "INSERT INTO jobs(id,text,speed,voice_name,ref_path,model_id,count,status,candidates,errors,created_at,updated_at,voice_desc,preset_voice,origin_view) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO jobs(id,text,speed,voice_name,ref_path,ref_paths,model_id,count,status,candidates,errors,created_at,updated_at,voice_desc,preset_voice,origin_view) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (jid, text, _norm_speed(speed), voice_name or "", ref_path or "",
+                 json.dumps(_all_refs, ensure_ascii=False),
                  (model_id or "").strip(), int(count),
                  "processing", "[]", "[]", now, now, (voice_desc or "").strip(),
                  (preset_voice or "").strip(), (origin_view or "").strip()),
@@ -587,14 +982,27 @@ def run_job(jid, count=2, optimize_text_preview=None, caps=None):
     model_id = job.get("model_id") or ""
     cfg = cfg_now()
     ref_path = job.get("ref_path") or ""
-    ref_data_url = ""
-    if ref_path:
+
+
+
+    _all_ref_paths = job.get("ref_paths") or ([ref_path] if ref_path else [])
+    _caps_here = _tmodels.caps_for(model_id, cfg["provider"]) if model_id else {}
+    _max_refs = ((_caps_here.get("ref") or {}).get("maxRefs") or 0)
+    if _max_refs > 0:
+        _all_ref_paths = _all_ref_paths[:_max_refs]
+    elif _all_ref_paths:
+        _all_ref_paths = _all_ref_paths[:1]
+    ref_data_urls, ref_data_url = [], ""
+    for _rp in _all_ref_paths:
         try:
-            ref_data_url = file_to_data_url(ref_path)
+            _du = file_to_data_url(_rp)
         except TtsError as e:
             update_job(jid, status="failed",
                        errors=[{"index": 0, "message": e.message, "code": e.code}])
             return
+        ref_data_urls.append(_du)
+    if ref_data_urls:
+        ref_data_url = ref_data_urls[0]
     cands, errs = [], []
     vdesc = job.get("voice_desc") or ""
     pvoice = job.get("preset_voice") or ""
@@ -607,7 +1015,8 @@ def run_job(jid, count=2, optimize_text_preview=None, caps=None):
                                      model_id=model_id, cfg=cfg,
                                      optimize_text_preview=optimize_text_preview,
                                      voice_desc=vdesc,
-                                     preset_voice=pvoice)
+                                     preset_voice=pvoice,
+                                     reference_data_urls=ref_data_urls)
             c["index"] = i
             c["voice_name"] = job.get("voice_name") or ""
 
@@ -647,6 +1056,11 @@ def _register_candidates_assets(cands, job=None, caps=None):
             url = c.get("url") or ("/api/tts/file/" + rel)
 
 
+
+
+            _all_ref_urls = [("/api/tts/file/" + str(p)) for p in (job.get("ref_paths") or []) if p]
+            if not _all_ref_urls and job.get("ref_path"):
+                _all_ref_urls = ["/api/tts/file/" + str(job.get("ref_path"))]
             raw = {
                 "text": job.get("text") or c.get("text") or "",
                 "voice": job.get("voice_name") or c.get("voice_name") or "",
@@ -662,6 +1076,8 @@ def _register_candidates_assets(cands, job=None, caps=None):
 
                 "audio_url": ("/api/tts/file/" + str(job.get("ref_path"))) if job.get("ref_path") else "",
             }
+            if _all_ref_urls:
+                raw["audio_urls"] = _all_ref_urls
 
 
 

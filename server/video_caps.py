@@ -10,11 +10,10 @@ def video_provider_state():
     
 
 
+
     legacy = []
     if bool(_arkprov.get("video_enabled")):
         legacy.append("ark")
-    if _rhprov.video_enabled():
-        legacy.append("runninghub")
     winner = _provider.get_choice("video", legacy)
     labels = {"agnes": "Agnes", "ark": "火山方舟", "runninghub": "RunningHub",
               "wan": "阿里云百炼"}

@@ -151,6 +151,26 @@ def has_interval(m):
         return False
 
 
+def _merge_audio_state(base, fill):
+    
+    if not isinstance(base, dict):
+        return dict(fill) if isinstance(fill, dict) else base
+    if not isinstance(fill, dict):
+        return base
+    out = dict(base)
+    bs = str(out.get("status") or "").lower()
+    fs = str(fill.get("status") or "").lower()
+    if TERMINAL_RANK.get(fs, _RANK_DEFAULT) > TERMINAL_RANK.get(bs, _RANK_DEFAULT):
+        out["status"] = fill.get("status")
+    for k, v in fill.items():
+        if k in DENY_KEYS:
+            continue
+        if k not in out or is_blank(out.get(k)):
+            if not is_blank(v):
+                out[k] = v
+    return out
+
+
 def merge_msg(base, fill):
     
     if not isinstance(base, dict):
@@ -165,6 +185,10 @@ def merge_msg(base, fill):
         out["startedAt"], out["finishedAt"] = fill.get("startedAt"), fill.get("finishedAt")
     for k, v in fill.items():
         if k in DENY_KEYS:
+            continue
+
+        if k == "audio" and isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge_audio_state(out[k], v)
             continue
         if k not in out:
             out[k] = v

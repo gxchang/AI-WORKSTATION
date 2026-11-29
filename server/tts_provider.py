@@ -32,7 +32,9 @@ PROVIDERS = _tmodels.TTS_PROVIDER_ORDER
 BASE_PROVIDER = _tmodels.TTS_BASE_PROVIDER
 
 
-_META_PREFIX_BY_PROVIDER = {"openrouter": "tts:", "mimo": "tts:mimo:"}
+
+
+_META_PREFIX_BY_PROVIDER = {"openrouter": "tts:", "mimo": "tts:mimo:", "wan": "tts:wan:"}
 
 
 DEFAULTS = {
@@ -49,6 +51,13 @@ DEFAULTS = {
 
         "model": "mimo-v2.5-tts, mimo-v2.5-tts-voiceclone, mimo-v2.5-tts-voicedesign",
     },
+    "wan": {
+
+        "base_url": "",
+
+
+        "model": "qwen-audio-3.1-tts-next",
+    },
 }
 
 
@@ -61,7 +70,20 @@ _ENV_KEYS = {
              "base_url": "MIMO_BASE_URL",
              "api_key": "MIMO_API_KEY",
              "model": "MIMO_TTS_MODELS"},
+    "wan": {"enabled": "WAN_TTS_ENABLED",
+            "base_url": "WAN_TTS_BASE_URL",
+            "api_key": "WAN_API_KEY",
+            "model": "WAN_TTS_MODELS"},
 }
+
+
+
+def _wan_provider():
+    try:
+        from . import wan_provider
+    except ImportError:
+        import wan_provider
+    return wan_provider
 
 
 WRITABLE_KEYS = ("enabled", "base_url", "api_key", "model")
@@ -206,6 +228,9 @@ def get(key, provider=BASE_PROVIDER):
 
         if p == BASE_PROVIDER:
             return False
+        if p == "wan":
+
+            return _wan_provider().audio_enabled()
         v = _meta_get(p, "enabled", "")
         if v != "":
             return _truthy(v)
@@ -213,18 +238,36 @@ def get(key, provider=BASE_PROVIDER):
 
     if key == "api_key":
 
+
+        if p == "wan":
+            return _wan_provider().api_key()
+
         v = _meta_get(p, "api_key", "")
         if v:
             return v
         return os.environ.get(env["api_key"], "")
 
     if key == "base_url":
+        if p == "wan":
+
+
+            v = _meta_get(p, "base_url", "")
+            if v:
+                return _norm_url(v)
+            return (_wan_provider().endpoint()
+                    or os.environ.get(env["base_url"])
+                    or DEFAULTS[p]["base_url"]).rstrip("/")
         v = _meta_get(p, "base_url", "")
         if v:
             return _norm_url(v)
         return (os.environ.get(env["base_url"]) or DEFAULTS[p]["base_url"]).rstrip("/")
 
     if key == "model":
+        if p == "wan":
+
+
+            lst = _wan_provider().audio_models()
+            return ", ".join(lst) if lst else DEFAULTS["wan"]["model"]
         v = _meta_get(p, "model", "")
         if v:
             return v.strip()
@@ -340,7 +383,10 @@ def save(patch, provider=BASE_PROVIDER, keep_old_key=True):
     if "enabled" in patch:
         if p == BASE_PROVIDER:
             raise ValueError("基座服务商没有开关（它恒可用，切换到别家即让它让位）")
-        _meta_set(p, "enabled", "1" if _truthy(patch["enabled"]) else "0")
+        if p == "wan":
+            _wan_provider().save({"audio_enabled": bool(_truthy(patch["enabled"]))})
+        else:
+            _meta_set(p, "enabled", "1" if _truthy(patch["enabled"]) else "0")
     if "base_url" in patch:
         u = _norm_url(patch["base_url"])
         if u:
@@ -349,10 +395,14 @@ def save(patch, provider=BASE_PROVIDER, keep_old_key=True):
             _meta_del(p, "base_url")
     if "model" in patch:
         lst = _split_models(patch["model"])
-        if lst:
-            _meta_set(p, "model", ", ".join(lst))
+        if p == "wan":
+
+            _wan_provider().save({"audio_models": ", ".join(lst) if lst else ""})
         else:
-            _meta_del(p, "model")
+            if lst:
+                _meta_set(p, "model", ", ".join(lst))
+            else:
+                _meta_del(p, "model")
     if "api_key" in patch:
         k = (patch["api_key"] or "").strip()
         if k:

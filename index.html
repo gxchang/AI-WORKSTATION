@@ -9,7 +9,7 @@
 <title>AI生成工作台</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEyIDExIDY0IDY3Ij48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImIiIGN4PSIzNCUiIGN5PSIyNCUiIHI9IjgyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjQ1YzdhIi8+PHN0b3Agb2Zmc2V0PSIuNTIiIHN0b3AtY29sb3I9IiM0NjNmNWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyOTI0MzgiLz48L3JhZGlhbEdyYWRpZW50PjxyYWRpYWxHcmFkaWVudCBpZD0iZSIgY3g9IjQyJSIgY3k9IjMwJSIgcj0iNzYlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmU2YjgiLz48c3RvcCBvZmZzZXQ9Ii40NiIgc3RvcC1jb2xvcj0iI2Q4YTA1NCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzdjNTIyMCIvPjwvcmFkaWFsR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGQ9Ik0yNCAzMyBRMjAgMTEgMzMgMTkgUTQxIDI0IDQxIDM0IFoiIGZpbGw9InVybCgjYikiLz48cGF0aCBkPSJNNjQgMzMgUTY4IDExIDU1IDE5IFE0NyAyNCA0NyAzNCBaIiBmaWxsPSJ1cmwoI2IpIi8+PHBhdGggZD0iTTQ0IDE1IEM2MyAxNSA3NiAyOSA3NiA0OCBDNzYgNjcgNjMgNzggNDQgNzggQzI1IDc4IDEyIDY3IDEyIDQ4IEMxMiAyOSAyNSAxNSA0NCAxNSBaIiBmaWxsPSJ1cmwoI2IpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjU1IiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDciIHJ4PSIyLjkiIHJ5PSI4IiBmaWxsPSIjMzMyNDEzIiBvcGFjaXR5PSIuODUiLz48ZWxsaXBzZSBjeD0iNTUiIGN5PSI0NyIgcng9IjIuOSIgcnk9IjgiIGZpbGw9IiMzMzI0MTMiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjMwIiBjeT0iNDIiIHI9IjIuNyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjkyIi8+PGNpcmNsZSBjeD0iNTIiIGN5PSI0MiIgcj0iMi43IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTIiLz48cGF0aCBkPSJNNDEgNTkgTDQ3IDU5IEw0NCA2Mi41IFoiIGZpbGw9IiNkOThjYWUiLz48cGF0aCBkPSJNNDQgNjIuNSBRNDAgNjcgMzYgNjQgTTQ0IDYyLjUgUTQ4IDY3IDUyIDY0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlN2MyZDMiIHN0cm9rZS13aWR0aD0iMS40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+">
 
-<link rel="stylesheet" href="/api/base_style.css?v=20261125e">
+<link rel="stylesheet" href="/api/base_style.css?v=20261128a">
 <script>
 
 try { var _wbv = localStorage.getItem("wb_cur_view"); if (_wbv && _wbv !== "session") document.documentElement.classList.add("boot-defer"); } catch (e) {}
@@ -79,7 +79,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
       <button class="prov-tab" id="provTabAudio" data-tab="audio" type="button">OpenRouter</button>
       <button class="prov-tab" id="provTabMimo" data-tab="mimo" type="button">MiMo</button>
       <button class="prov-tab" id="provTabArk" data-tab="ark" type="button">火山方舟</button>
-      <button class="prov-tab" id="provTabRh" data-tab="rh" type="button">RunningHub</button>
+      <button class="prov-tab tab-disabled" id="provTabRh" data-tab="rh" type="button" disabled title="RunningHub 接口已停用">RunningHub</button>
       <button class="prov-tab" id="provTabMs" data-tab="ms" type="button">魔搭</button>
       <button class="prov-tab" id="provTabWan" data-tab="wan" type="button">阿里云百炼</button>
       <button class="prov-tab" id="provTabCustom" data-tab="custom" type="button">自定义 OpenAI</button>
@@ -257,7 +257,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         </div>
       </div>
 
-      <div class="prov-pane" id="provPaneRh" style="display:none">
+      <div class="prov-pane prov-pane-off" id="provPaneRh" style="display:none">
         <div class="prov-fld">
           <label for="rhBase">接口地址（Base URL）</label>
           <input id="rhBase" type="text" spellcheck="false" autocomplete="off" placeholder="https://www.runninghub.cn">
@@ -286,7 +286,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         <div class="prov-fld">
           <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
             <label class="prov-chk" for="rhVideoEnabled" style="display:flex;align-items:center;margin:0;padding:0;line-height:1">
-              <input type="checkbox" id="rhVideoEnabled" style="margin:0">
+              <input type="checkbox" id="rhVideoEnabled" style="margin:0" disabled>
             </label>
             <label for="rhWorkflow" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MiniMax H3（不支持修改，勾选启用为视频服务商）</label>
             <span class="prov-hint" id="rhVideoStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
@@ -457,8 +457,20 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
             <label for="wanVideoModels" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">视频模型（逗号分隔，首个为默认，勾选启用为视频服务商）</label>
             <span class="prov-hint" id="wanVideoStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
           </div>
-          <input id="wanVideoModels" type="text" spellcheck="false" autocomplete="off" placeholder="wan3.0-video, wan3.0-video-prime">
-          <div class="prov-hint">可接入：wan3.0-video、wan3.0-video-prime</div>
+          <input id="wanVideoModels" type="text" spellcheck="false" autocomplete="off" placeholder="wan3.0-video, wan3.0-video-prime, MiniMax/MiniMax-H3">
+          <div class="prov-hint">可接入：wan3.0-video、wan3.0-video-prime、MiniMax/MiniMax-H3</div>
+        </div>
+        
+        <div class="prov-fld">
+          <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
+            <label class="prov-chk" for="wanAudioEnabled" style="display:flex;align-items:center;margin:0;padding:0;line-height:1">
+              <input type="checkbox" id="wanAudioEnabled" style="margin:0">
+            </label>
+            <label for="wanAudioModels" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">TTS模型（逗号分隔，首个为默认，勾选启用为音频服务商）</label>
+            <span class="prov-hint" id="wanAudioStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
+          </div>
+          <input id="wanAudioModels" type="text" spellcheck="false" autocomplete="off" placeholder="qwen-audio-3.1-tts-next">
+          <div class="prov-hint">可接入：qwen-audio-3.1-tts-next、qwen-audio-3.1-tts-plus、qwen-audio-3.1-tts-flash。填多个才会在底部面板出现「模型」菜单</div>
         </div>
         <div class="prov-test-row">
           <button class="prov-test" id="wanTest">测试连接</button>
@@ -575,23 +587,56 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         <span class="bar-sep" id="atSep" data-page-node-id="trsGHbDZti6GYNuEU8fDz6">|</span>
         
         
-        <div class="seg" id="audioModelSel" data-seg="audioModel" style="display:none">
+        <div class="seg" id="audioModelSel" data-seg="audioModel" style="display:none" data-scope="audio">
           <button type="button" class="seg-cur"><span class="seg-tx">模型</span><span class="seg-ar ic ic-chevron-down"></span></button>
           <select id="audioModel" style="display:none"></select>
           <div class="seg-pop"></div>
         </div>
         
-        <div class="seg" id="audioTagSel" data-seg="audioTag" style="display:none">
+        <div class="seg" id="audioCountSel" data-seg="audioCount" style="display:none" data-scope="audio">
+          <button type="button" class="seg-cur"><span class="seg-tx">2 条</span><span class="seg-ar ic ic-chevron-down"></span></button>
+          <select id="audioCount" style="display:none">
+            <option value="1">1 条</option>
+            <option value="2" selected>2 条</option>
+            <option value="3">3 条</option>
+            <option value="4">4 条</option>
+          </select>
+          <div class="seg-pop"></div>
+        </div>
+        
+        <div class="seg" id="audioTagSel" data-seg="audioTag" style="display:none" data-scope="audio">
           <button type="button" class="seg-cur"><span class="seg-tx">语气标签</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="audioLibSel" data-seg="audioLib" style="display:none">
+        <div class="seg" id="audioLibSel" data-seg="audioLib" style="display:none" data-scope="audio">
           <button type="button" class="seg-cur"><span class="seg-tx">音色库</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="audioSpeedSel" data-seg="audioSpeed" style="display:none">
+        <div class="seg" id="audioSpeedSel" data-seg="audioSpeed" style="display:none" data-scope="audio">
           <button type="button" class="seg-cur"><span class="seg-tx">1×</span><span class="seg-ar ic ic-chevron-down"></span></button>
           <select id="audioSpeed" style="display:none"></select>
           <div class="seg-pop"></div>
         </div>
+        
+        <div class="seg" id="audioDemoSel" data-seg="audioDemo" style="display:none" data-scope="audio">
+          <button type="button" class="seg-cur"><span class="seg-tx">效果示例</span><span class="seg-ar ic ic-chevron-down"></span></button>
+        </div>
+        
+        <button type="button" class="icon-btn apg-help" id="audioPromptHelp" data-tip-rich aria-label="编写提示词帮助" style="display:none" data-scope="audio">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.6 9a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"></path><path d="M12 17h.01"></path></svg>
+          <span class="g-tip-rich apg-tip" role="tooltip">
+            <span class="g-tip-h">编写提示词</span>
+            <span class="apg-lead">将需要的声音写入一段文本描述，区分台词和场景指令。</span>
+            <span class="apg-tbl">
+              <span class="apg-tr apg-th"><span class="apg-k">描述要素</span><span class="apg-v">写法示例</span></span>
+              <span class="apg-tr"><span class="apg-k">创作任务</span><span class="apg-v">“两位主播的播客开场”“雨中对话的广播剧片段”</span></span>
+              <span class="apg-tr"><span class="apg-k">人物及音色</span><span class="apg-v">“角色A为低沉男声，角色B为明亮女声”</span></span>
+              <span class="apg-tr"><span class="apg-k">台词</span><span class="apg-v">使用引号标记台词，并注明说话人</span></span>
+              <span class="apg-tr"><span class="apg-k">表达方式</span><span class="apg-v">“轻声说”“语气惊讶”“略作停顿后继续”</span></span>
+              <span class="apg-tr"><span class="apg-k">背景与音效</span><span class="apg-v">“窗外有雨声，室内传来轻微的翻书声”</span></span>
+              <span class="apg-tr"><span class="apg-k">声音变化</span><span class="apg-v">“脚步声渐近后，角色开始说话”</span></span>
+            </span>
+            <span class="apg-note">先明确核心台词和声音，再添加必要的风格描述。保持人物称呼一致，避免同一人物的音色或情绪指令相互冲突。可以通过先后顺序描述声音的变化。</span>
+          </span>
+        </button>
         
         <div class="seg" id="modelSel" data-seg="model" data-page-node-id="c3fDUcdxcN3kwJDqMWA5w7">
           <button type="button" class="seg-cur" data-page-node-id="9bssGXHgHoobFyww1trCZF"><span class="seg-tx" data-page-node-id="XfKyAkf9IxXxYA9VbGWCkB"></span><span class="seg-ar ic ic-chevron-down" data-page-node-id="i3G58wRP5g79NluGGRneWj"></span></button>
@@ -639,27 +684,27 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         
 
         
-        <div class="seg" id="rhTierSel" style="display:none">
+        <div class="seg" id="rhTierSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx">质量档：官方（20步）</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="rhRefineSel" style="display:none">
+        <div class="seg" id="rhRefineSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx">二次采样：关</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="rhFaceSel" style="display:none">
+        <div class="seg" id="rhFaceSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx">脸部修复：关</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="rhInstSel" style="display:none">
+        <div class="seg" id="rhInstSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx" id="rhInstTx">Plus</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
 
-        <div class="seg" id="styleSel" data-seg="style" style="display:none" data-page-node-id="QCNeLOO9CRLN7elpkBWxMj">
+        <div class="seg" id="styleSel" data-seg="style" style="display:none" data-page-node-id="QCNeLOO9CRLN7elpkBWxMj" data-scope="image">
           <button type="button" class="seg-cur" data-page-node-id="dVE38A9uM9Cfo3Zd0V4Z7V"><span class="seg-tx" data-page-node-id="507rjzemEXsUuBaLYtTzJ6">无风格</span><span class="seg-ar ic ic-chevron-down" data-page-node-id="iFr0rZjFIB2hg6NHACoDvE"></span></button>
           <select id="style" style="display:none" data-page-node-id="RiV1lVLsXmbbJgtJyd8oqU"></select>
           <div class="seg-pop sty-grid" data-page-node-id="PPJ7A9Uta8FG7PlYyoz9oy"></div>
         </div>
 
         
-        <div class="seg bar-lora" id="barLora" hidden>
+        <div class="seg bar-lora" id="barLora" hidden data-scope="image">
           <span class="bar-lora-tx">LoRA叠加</span>
           <span class="rh-sw" id="barLoraSw" role="switch" aria-checked="false"></span>
         </div>
@@ -673,7 +718,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
             </svg>
           </button>
           
-          <button type="button" class="polish-btn" id="h3PromptOpt" title="优化提示词（H3 六段）" style="display:none">
+          <button type="button" class="polish-btn" id="h3PromptOpt" title="优化提示词（H3 六段）" style="display:none" data-scope="video">
             <span class="ic ic-spark" aria-hidden="true" style="width:22px;height:22px"></span>
           </button>
           <button class="send" id="send" title="生成" data-page-node-id="aaraEf2BHrY8rbIGNdPtiO"><span class="ic ic-arrow-up" data-page-node-id="E3lpQBLKoHJGdRwYpbj7I1"></span></button>
@@ -872,19 +917,19 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <div class="amp-list" id="agentModelPrefList"></div>
 </div>
 
-<script src="/api/base_ui.js?v=20261125e"></script>
+<script src="/api/base_ui.js?v=20261128c"></script>
 
-  <script src="/api/assets_ui.js?v=20260930g"></script>
-  <script src="/api/assets_picker.js?v=20261104a"></script>
+  <script src="/api/assets_ui.js?v=20261126a"></script>
+  <script src="/api/assets_picker.js?v=20261126a"></script>
   <script src="/api/imageedit_ui.js?v=20261104a"></script>
   <link rel="stylesheet" href="/api/canvas_style.css?v=20261124a">
   <script src="/api/canvas_dagre.js?v=20260930i"></script>
   <script src="/api/canvas_manager.js?v=20261104a"></script>
   
   <script src="/api/canvas_timeline.js?v=20261104c"></script>
-  <script src="/api/canvas_stage.js?v=20261124a"></script>
+  <script src="/api/canvas_stage.js?v=20261127i"></script>
 <script src="/api/tts_upload.js?v=20260918d"></script>
-<script src="/api/audio_ui.js?v=20261124a"></script>
+<script src="/api/audio_ui.js?v=20261128c"></script>
 
 
 <button id="themeToggle" class="theme-toggle" type="button" data-tip="切换深色主题" title="切换深色主题" aria-label="切换深色主题">

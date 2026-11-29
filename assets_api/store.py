@@ -562,6 +562,20 @@ _SELECT_ASSET = (
 )
 
 
+def _with_display_label(items):
+    
+    out = []
+    for it in items:
+        d = dict(it)
+        if not str(d.get("label") or "").strip():
+            n = str(d.get("name") or "").strip()
+            if n:
+                i = max(n.rfind("/"), n.rfind("\\"))
+                d["label"] = n[i + 1:] if i >= 0 else n
+        out.append(d)
+    return out
+
+
 def resolve_subject(con, name, kind=None, appearance=None):
     
     name = (name or "").strip()
@@ -754,7 +768,7 @@ def registry():
             rows = con.execute(_SELECT_ASSET + " ORDER BY a.id").fetchall()
     finally:
         con.close()
-    return jsonify(items=[dict(r) for r in rows])
+    return jsonify(items=_with_display_label(rows))
 
 
 @assets_bp.route("/shared", methods=["GET"])
@@ -765,7 +779,7 @@ def shared():
         rows = con.execute(_SELECT_ASSET + " WHERE a.job_id IS NULL ORDER BY a.id").fetchall()
     finally:
         con.close()
-    return jsonify(items=[dict(r) for r in rows])
+    return jsonify(items=_with_display_label(rows))
 
 
 
@@ -833,7 +847,7 @@ def list_assets():
     finally:
         con.close()
     pages = (total + size - 1) // size if size else 0
-    items = [dict(r) for r in rows]
+    items = _with_display_label(rows)
 
 
 
@@ -879,7 +893,7 @@ def asset_info():
     row = asset_row_of(raw)
     if not row:
         return jsonify(found=False)
-    return jsonify(found=True, asset=row)
+    return jsonify(found=True, asset=_with_display_label([row])[0])
 
 
 @assets_bp.route("/subjects", methods=["GET"])
@@ -1216,7 +1230,7 @@ def session_assets(sid):
         ph = ",".join("?" * len(names))
         rows = con.execute(_SELECT_ASSET + " WHERE a.name IN (%s)" % ph,
                            sorted(names)).fetchall()
-        return [dict(r) for r in rows]
+        return _with_display_label(rows)
     finally:
         con.close()
 

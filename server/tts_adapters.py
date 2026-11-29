@@ -3,6 +3,7 @@ import base64
 import binascii
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -22,6 +23,15 @@ _MP3_BITRATES = ("128k", "96k", "64k", "48k")
 
 _TIMEOUT_OPENROUTER = (10, 120)
 _TIMEOUT_MIMO = (10, 180)
+
+
+
+
+
+_TIMEOUT_WAN = (60, 300)
+_WAN_TTS_PATH = "/api/v1/services/audio/tts/SpeechSynthesizer"
+_WAN_CUSTOMIZATION_PATH = "/api/v1/services/audio/tts/customization"
+_WAN_ENROLL_MAX_POLL = 30
 
 
 class UpstreamError(Exception):
@@ -243,6 +253,291 @@ def _mimo_request(base, key, model, intent, caps):
     }
 
 
+def enroll_wan_voice(base, key, target_model, audio_data_url, prefix="clone"):
+    
+    resp = _post_with_retry({
+        "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {
+            "model": "voice-enrollment",
+            "input": {
+                "action": "create_voice",
+                "target_model": target_model,
+                "prefix": prefix or "clone",
+                "audio": audio_data_url,
+            },
+        },
+        "timeout": _TIMEOUT_WAN,
+    }, base)
+    if resp.status_code != 200:
+        _raise_wan(resp)
+    try:
+        voice_id = str((resp.json().get("output") or {}).get("voice_id") or "").strip()
+    except Exception:
+        raise UpstreamError("百炼注册音色返回的不是合法 JSON。", code="http")
+    if not voice_id:
+        raise UpstreamError("百炼注册音色未返回 voice_id。", code="http")
+
+    for _ in range(_WAN_ENROLL_MAX_POLL):
+        q = _post_with_retry({
+            "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+            "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+            "payload": {
+                "model": "voice-enrollment",
+                "input": {"action": "query_voice", "voice_id": voice_id},
+            },
+            "timeout": _TIMEOUT_WAN,
+        }, base)
+        if q.status_code != 200:
+            _raise_wan(q)
+        try:
+            status = str((q.json().get("output") or {}).get("status") or "").strip().upper()
+        except Exception:
+            raise UpstreamError("百炼查询音色状态返回的不是合法 JSON。", code="http")
+        if status == "OK":
+            return voice_id
+        if status != "DEPLOYING":
+            raise UpstreamError("百炼音色注册失败（状态：%s）。请检查参考音频质量。" % status,
+                                code="bad_reference")
+        time.sleep(1)
+    raise UpstreamError("百炼音色注册超时（%d 秒未就绪），请稍后重试。" % _WAN_ENROLL_MAX_POLL,
+                        code="timeout")
+
+
+def design_wan_voice(base, key, target_model, voice_prompt, preview_text,
+                     prefix="vd", language="zh"):
+    
+    prompt = (voice_prompt or "").strip()
+    if not prompt:
+        raise UpstreamError("音色描述不能为空。", code="bad_reference")
+    resp = _post_with_retry({
+        "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {
+            "model": "voice-enrollment",
+            "input": {
+                "action": "create_voice",
+                "target_model": target_model,
+                "voice_prompt": prompt,
+                "preview_text": preview_text or "今天天气晴朗，适合外出散步，祝你度过愉快的一天。",
+                "prefix": prefix or "vd",
+                "language_hints": [language or "zh"],
+            },
+        },
+        "timeout": _TIMEOUT_WAN,
+    }, base)
+    if resp.status_code != 200:
+        _raise_wan(resp)
+    try:
+        voice_id = str((resp.json().get("output") or {}).get("voice_id") or "").strip()
+    except Exception:
+        raise UpstreamError("百炼设计音色返回的不是合法 JSON。", code="http")
+    if not voice_id:
+        raise UpstreamError("百炼设计音色未返回 voice_id。", code="http")
+
+    for _ in range(_WAN_ENROLL_MAX_POLL):
+        q = _post_with_retry({
+            "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+            "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+            "payload": {"model": "voice-enrollment",
+                        "input": {"action": "query_voice", "voice_id": voice_id}},
+            "timeout": _TIMEOUT_WAN,
+        }, base)
+        if q.status_code != 200:
+            _raise_wan(q)
+        try:
+            status = str((q.json().get("output") or {}).get("status") or "").strip().upper()
+        except Exception:
+            raise UpstreamError("百炼查询设计音色状态返回的不是合法 JSON。", code="http")
+        if status == "OK":
+            return voice_id
+        if status != "DEPLOYING":
+            raise UpstreamError("百炼音色设计失败（状态：%s）。请调整描述后重试。" % status,
+                                code="bad_reference")
+        time.sleep(1)
+    raise UpstreamError("百炼音色设计超时（%d 秒未就绪），请稍后重试。" % _WAN_ENROLL_MAX_POLL,
+                        code="timeout")
+
+
+def list_wan_voices(base, key, page_size=100):
+    
+    out, seen = [], set()
+    for page in range(10):
+        resp = _post_with_retry({
+            "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+            "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+            "payload": {"model": "voice-enrollment",
+                        "input": {"action": "list_voice", "page_size": page_size,
+                                  "page_index": page}},
+            "timeout": _TIMEOUT_WAN,
+        }, base)
+        if resp.status_code != 200:
+            _raise_wan(resp)
+        try:
+            blk = (resp.json().get("output") or {})
+            items = blk.get("voice_list") or []
+            total = int(blk.get("total_count") or len(items))
+        except Exception:
+            raise UpstreamError("百炼查询注册音色列表返回的不是合法 JSON。", code="http")
+        fresh = 0
+        for v in items:
+            vid = str(v.get("voice_id") or "").strip()
+            if not vid or vid in seen:
+                continue
+            seen.add(vid)
+            fresh += 1
+            out.append({
+                "voice_id": vid,
+                "target_model": str(v.get("target_model") or "").strip(),
+                "status": str(v.get("status") or "").strip().upper(),
+                "gmt_create": str(v.get("gmt_create") or "").strip(),
+                "gmt_modified": str(v.get("gmt_modified") or "").strip(),
+            })
+        if fresh == 0 or len(out) >= total or len(items) < page_size:
+            break
+    return out
+
+
+def update_wan_voice(base, key, voice_id, audio_data_url):
+    
+    vid = str(voice_id or "").strip()
+    if not vid:
+        raise UpstreamError("缺少音色 ID，无法更新。", code="bad_request")
+    uri = str(audio_data_url or "").strip()
+    if not uri.startswith("data:"):
+        raise UpstreamError("更新音色需要一段参考音频（data URI）。", code="bad_reference")
+    resp = _post_with_retry({
+        "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {"model": "voice-enrollment",
+                    "input": {"action": "update_voice", "voice_id": vid, "audio": uri}},
+        "timeout": _TIMEOUT_WAN,
+    }, base)
+    if resp.status_code != 200:
+        _raise_wan(resp)
+    for _ in range(_WAN_ENROLL_MAX_POLL):
+        q = _post_with_retry({
+            "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+            "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+            "payload": {"model": "voice-enrollment",
+                        "input": {"action": "query_voice", "voice_id": vid}},
+            "timeout": _TIMEOUT_WAN,
+        }, base)
+        if q.status_code != 200:
+            _raise_wan(q)
+        try:
+            status = str((q.json().get("output") or {}).get("status") or "").strip().upper()
+        except Exception:
+            raise UpstreamError("百炼查询音色状态返回的不是合法 JSON。", code="http")
+        if status == "OK":
+            return True
+        if status != "DEPLOYING":
+            raise UpstreamError("百炼音色更新失败（状态：%s）。请换一段参考音频重试。" % status,
+                                code="bad_reference")
+        time.sleep(1)
+    raise UpstreamError("百炼音色更新超时（%d 秒未完成），请稍后再试。" % _WAN_ENROLL_MAX_POLL,
+                        code="timeout")
+
+
+def delete_wan_voice(base, key, voice_id):
+    
+    vid = str(voice_id or "").strip()
+    if not vid:
+        raise UpstreamError("缺少音色 ID，无法删除。", code="bad_request")
+    resp = _post_with_retry({
+        "url": "%s%s" % (base, _WAN_CUSTOMIZATION_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {"model": "voice-enrollment",
+                    "input": {"action": "delete_voice", "voice_id": vid}},
+        "timeout": _TIMEOUT_WAN,
+    }, base)
+    if resp.status_code != 200:
+        _raise_wan(resp)
+    return True
+
+
+def preview_wan_voice(base, key, model, voice_id, text):
+    
+    resp = _post_with_retry({
+        "url": "%s%s" % (base, _WAN_TTS_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {"model": model,
+                    "input": {"text": text, "voice": voice_id, "format": "mp3"}},
+        "timeout": _TIMEOUT_WAN,
+    }, base)
+    if resp.status_code != 200:
+        _raise_wan(resp)
+    got = _extract_wan_audio(resp)
+    return (got or {}).get("data") or b""
+
+
+def _wan_request(base, key, model, intent, caps):
+    
+    text = intent["text"]
+    inp = {"format": "mp3"}
+    ref_mode = ((caps or {}).get("ref") or {}).get("mode")
+    max_refs = ((caps or {}).get("ref") or {}).get("maxRefs") or 0
+
+    if (caps or {}).get("enroll"):
+
+
+
+
+
+        voice_id = (intent.get("preset_voice") or "").strip() \
+                   or (intent.get("enrolled_voice") or "").strip()
+        if not voice_id:
+            raise UpstreamError("尚未选定音色：请从官方音色选一个，或从音色库选样本复刻。",
+                                code="bad_reference")
+        inp["text"] = text
+        inp["voice"] = voice_id
+
+    else:
+
+
+        refs = [u for u in (intent.get("ref_data_urls") or []) if u]
+        if not refs:
+            _one = (intent.get("ref_data_url") or "").strip()
+            if _one:
+                refs = [_one]
+        if max_refs > 0:
+            refs = refs[:max_refs]
+        if refs and ref_mode in ("required", "optional"):
+            for u in refs:
+                if not u.startswith("data:"):
+
+                    raise UpstreamError("百炼参考音频需要 data URI 格式，收到的不是。", code="bad_reference")
+            inp_refs = [{"audio_data": u} for u in refs]
+
+            def _to_voice(m):
+                n = int(m.group(1))
+                return ("@voice%d" % n) if 1 <= n <= len(inp_refs) else m.group(0)
+            text = re.sub(r"<\s*Audio\s+(\d+)\s*>", _to_voice, text)
+            inp["references"] = inp_refs
+        elif ref_mode == "required" and not refs:
+            raise UpstreamError("该模型需要一段参考音频（音色复刻）。请从音色库选择或上传参考音频。",
+                                code="bad_reference")
+
+        inp["text_prompt"] = text
+
+
+    speed = intent.get("speed")
+    if speed is not None and (caps or {}).get("speed") is not None:
+        try:
+            rate = float(speed)
+            if 0.5 <= rate <= 2.0:
+                inp["rate"] = rate
+        except (TypeError, ValueError):
+            pass
+
+    return {
+        "url": "%s%s" % (base, _WAN_TTS_PATH),
+        "headers": {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"},
+        "payload": {"model": model, "input": inp},
+        "timeout": _TIMEOUT_WAN,
+    }
+
+
 
 
 
@@ -287,6 +582,36 @@ def _extract_mimo_audio(resp, payload=None):
             or (msg.get("content") or "").strip()
             or (audio.get("transcript") or "").strip())
     return {"data": data, "text": text}
+
+
+def _extract_wan_audio(resp, payload=None):
+    
+    import requests as _rq
+    if resp.status_code != 200:
+        return None
+    try:
+        j = resp.json()
+    except Exception:
+        raise UpstreamError("百炼返回的不是合法 JSON。", code="http")
+    out = j.get("output") or {}
+    audio = out.get("audio") or {}
+    url = (audio.get("url") or "").strip()
+    if not url:
+
+        url = (out.get("url") or "").strip()
+    if not url:
+        raise UpstreamError("百炼未返回音频地址（output.audio.url 为空）。", code="http")
+    try:
+        dl = _rq.get(url, timeout=_TIMEOUT_WAN)
+    except Exception as e:
+        raise UpstreamError("下载百炼音频失败：%s: %s" % (type(e).__name__, e), code="unreachable")
+    if dl.status_code != 200:
+        raise UpstreamError("下载百炼音频失败（HTTP %s）。" % dl.status_code,
+                            code="http", status=dl.status_code)
+    data = dl.content or b""
+    if not data:
+        raise UpstreamError("百炼返回了空音频。", code="http")
+    return {"data": data, "text": ""}
 
 
 
@@ -335,6 +660,20 @@ def _raise_mimo(resp):
     raise UpstreamError("MiMo 接口返回 HTTP %s：%s" % (st, body), code="http", status=st)
 
 
+def _raise_wan(resp):
+    
+    body = _body_snippet(resp)
+    st = resp.status_code
+    if st in (401, 403):
+        raise UpstreamError("百炼鉴权失败（API Key 无效或地域不匹配）。请检查百炼密钥与地域。",
+                            code="auth", status=st)
+    if st == 429:
+        raise UpstreamError("百炼请求过于频繁或额度受限，请稍后再试。", code="quota", status=429)
+    if st == 400:
+        raise UpstreamError("百炼拒绝请求（HTTP 400）：%s" % body, code="bad_request", status=400)
+    raise UpstreamError("百炼接口返回 HTTP %s：%s" % (st, body), code="http", status=st)
+
+
 
 
 
@@ -359,6 +698,10 @@ def synthesize(intent):
         spec = _mimo_request(base, key, model, intent, caps)
         extract = _extract_mimo_audio
         raise_err = _raise_mimo
+    elif prov == "wan":
+        spec = _wan_request(base, key, model, intent, caps)
+        extract = _extract_wan_audio
+        raise_err = _raise_wan
     else:
         spec = _openrouter_request(base, key, model, intent)
         extract = _extract_binary
@@ -403,6 +746,12 @@ def probe(provider, base, key, model, caps=None):
         }
         headers = {"api-key": key, "Content-Type": "application/json"}
         url, timeout = "%s/chat/completions" % base, _TIMEOUT_MIMO
+    elif prov == "wan":
+
+        out["model_used"] = model
+        payload = {"model": model, "input": {"text_prompt": "啊", "format": "mp3"}}
+        headers = {"Authorization": "Bearer %s" % key, "Content-Type": "application/json"}
+        url, timeout = "%s%s" % (base, _WAN_TTS_PATH), _TIMEOUT_WAN
     else:
         out["model_used"] = model
         payload = {"model": model, "input": "啊", "response_format": "mp3", "speed": 1.0}
@@ -426,6 +775,18 @@ def probe(provider, base, key, model, caps=None):
         out["ok"] = bool(audio)
         out["audio_bytes"] = len(audio or b"")
         out["detail"] = ("MiMo 音频接口可用，密钥有效（用「%s」生成最小片段，%d 字节）"
+                         % (out["model_used"], out["audio_bytes"]))
+        return out
+    if prov == "wan":
+        try:
+            data = _extract_wan_audio(resp)
+        except UpstreamError as e:
+            out["detail"] = e.message
+            return out
+        audio = data.get("data") if isinstance(data, dict) else data
+        out["ok"] = bool(audio)
+        out["audio_bytes"] = len(audio or b"")
+        out["detail"] = ("百炼音频接口可用，密钥有效（用「%s」生成最小片段，%d 字节）"
                          % (out["model_used"], out["audio_bytes"]))
         return out
 

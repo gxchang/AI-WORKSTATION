@@ -34,6 +34,11 @@ DEFAULTS = {
 
 
 
+
+
+
+
+    "audio_models": ["qwen-audio-3.1-tts-next", "qwen-audio-3.1-tts-plus", "qwen-audio-3.1-tts-flash"],
     "chat_models": ["qwen3.8-max", "qwen3.8-flash"],
     "chat_models_enabled": False,
     "chat_caps_tools": True,
@@ -51,6 +56,7 @@ DEFAULTS = {
 
 WRITABLE_KEYS = ("video_enabled", "enabled", "api_key", "workspace_id", "region",
                  "base_url", "uploads_url", "video_models", "image_models",
+                 "audio_models", "audio_enabled",
                  "chat_models", "chat_models_enabled",
                  "chat_caps_tools", "chat_caps_vision", "chat_thinking", "chat_budget",
                  "chat_max_output", "chat_ctx")
@@ -66,6 +72,19 @@ _INT_LABELS = {"chat_max_output": "输出上限", "chat_ctx": "上下文上限"}
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 VIDEO_MODEL_LIMITS = {
     "wan3.0-video": {
         "label": "万相 3.0",
@@ -73,6 +92,15 @@ VIDEO_MODEL_LIMITS = {
         "min_seconds": 2, "max_seconds": 30,
         "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
         "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "ratio_text_mode": "adaptive", "default_text_ratio": None,
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "reference_image", "video": "reference_video",
+                        "audio": "reference_audio"},
+        "fixed_params": {"audio": True, "prompt_extend": False},
+        "optional_params": ("seed",),
+        "keyframe_exclusive": True,
         "note": "时长 2~30s；参考图≤10 / 参考视频≤5 / 参考音频≤5；成片 24h 有效自动转存",
     },
     "wan3.0-video-prime": {
@@ -81,7 +109,36 @@ VIDEO_MODEL_LIMITS = {
         "min_seconds": 2, "max_seconds": 30,
         "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
         "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "ratio_text_mode": "adaptive", "default_text_ratio": None,
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "reference_image", "video": "reference_video",
+                        "audio": "reference_audio"},
+        "fixed_params": {"audio": True, "prompt_extend": False},
+        "optional_params": ("seed",),
+        "keyframe_exclusive": True,
         "note": "高速版：官方标注「能力对齐标准版，端到端速度显著提升」；价格/速度差异待核",
+    },
+
+
+
+    "MiniMax/MiniMax-H3": {
+        "label": "MiniMax H3",
+        "sizes": ["768p", "2k"],
+        "min_seconds": 4, "max_seconds": 15,
+        "max_images": 9, "max_audios": 3, "max_videos": 3, "allow_video": True,
+        "submit_gap_base": 15,
+        "resolutions": ("768P", "2K"), "default_resolution": "768P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "ratio_text_mode": "required", "default_text_ratio": "16:9",
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "image_url", "video": "feature", "audio": "driving_audio"},
+        "fixed_params": {},
+        "optional_params": (),
+        "keyframe_exclusive": True,
+        "note": "官方仅 cn-beijing；时长 4~15s；首帧≤1/尾帧≤1/参考图≤9/参考视频≤3/参考音频≤3；"
+                "分辨率 768P/2K；图生视频与多模态参考互斥；video_url 30 天有效",
     },
 }
 
@@ -90,12 +147,14 @@ _VIDEO_FALLBACK_LIMITS = {
     "min_seconds": None, "max_seconds": None,
     "max_images": 10, "max_audios": 5, "max_videos": 5,
     "allow_video": True, "submit_gap_base": 15,
-    "note": "未识别的万相视频模型：不限时长/分辨率；参考素材按官方登记的逐类上限",
+    "resolutions": None, "default_resolution": "1080P", "ratios": (),
+    "ratio_text_mode": "adaptive", "default_text_ratio": None,
+    "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                    "image": "reference_image", "video": "reference_video",
+                    "audio": "reference_audio"},
+    "fixed_params": {}, "optional_params": (), "keyframe_exclusive": True,
+    "note": "未识别的百炼视频模型：不限时长/分辨率；参考素材按官方登记的逐类上限",
 }
-
-
-_RESOLUTIONS = ("480P", "720P", "1080P")
-_RATIOS = ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16")
 _TASK_STATUS = {"PENDING": "processing", "RUNNING": "processing",
                 "SUCCEEDED": "completed", "FAILED": "failed",
                 "CANCELED": "failed", "UNKNOWN": "failed"}
@@ -274,10 +333,12 @@ def get(key):
         "uploads_url": "WAN_UPLOADS_URL",
         "video_models": "WAN_VIDEO_MODELS",
         "image_models": "WAN_IMAGE_MODELS",
+        "audio_models": "WAN_TTS_MODELS",
+        "audio_enabled": "WAN_TTS_ENABLED",
         "chat_models": "WAN_CHAT_MODELS",
         "chat_models_enabled": "WAN_CHAT_MODELS_ENABLED",
     }
-    if key in ("video_enabled", "enabled") or key in _BOOL_LLM_KEYS:
+    if key in ("video_enabled", "enabled", "audio_enabled") or key in _BOOL_LLM_KEYS:
         v = _meta_get(key, "")
         if v != "":
             return _truthy(v)
@@ -286,7 +347,7 @@ def get(key):
             return _truthy(ev)
 
         return _truthy(DEFAULTS.get(key, False))
-    if key in ("video_models", "image_models", "chat_models"):
+    if key in ("video_models", "image_models", "audio_models", "chat_models"):
         v = _meta_get(key, "")
         if v:
             lst = _split_models(v)
@@ -334,7 +395,10 @@ def video_ready():
 
 
 def video_models():
-    return list(get("video_models") or DEFAULTS["video_models"])
+    
+    declared = list(VIDEO_MODEL_LIMITS)
+    custom = [m for m in (get("video_models") or []) if m and m not in declared]
+    return declared + custom
 
 
 def is_video_model(model):
@@ -369,6 +433,15 @@ def image_ready():
 
 def image_models():
     return list(get("image_models") or DEFAULTS["image_models"])
+
+
+
+def audio_enabled():
+    return bool(get("audio_enabled"))
+
+
+def audio_models():
+    return list(get("audio_models") or DEFAULTS["audio_models"])
 
 
 def is_image_model(model):
@@ -573,6 +646,7 @@ def config_snapshot(masked=True):
     iact, iwhy = image_active_state()
     mdl = video_models()
     imdl = image_models()
+    adl = audio_models()
     return {
 
 
@@ -600,6 +674,10 @@ def config_snapshot(masked=True):
         "image_models": imdl,
         "image_models_text": ", ".join(imdl),
 
+        "audio_models": adl,
+        "audio_models_text": ", ".join(adl),
+        "audio_enabled": audio_enabled(),
+
         "chat_models": chat_model(),
         "chat_models_text": ", ".join(chat_model()),
         "chat_models_enabled": chat_model_enabled(),
@@ -625,7 +703,8 @@ def _source_map():
                    ("api_key", "WAN_API_KEY"), ("workspace_id", "WAN_WORKSPACE_ID"),
                    ("region", "WAN_REGION"), ("base_url", "WAN_BASE_URL"),
                    ("uploads_url", "WAN_UPLOADS_URL"), ("video_models", "WAN_VIDEO_MODELS"),
-                   ("image_models", "WAN_IMAGE_MODELS"),
+                   ("image_models", "WAN_IMAGE_MODELS"), ("audio_models", "WAN_TTS_MODELS"),
+                   ("audio_enabled", "WAN_TTS_ENABLED"),
                    ("chat_models", "WAN_CHAT_MODELS"),
                    ("chat_models_enabled", "WAN_CHAT_MODELS_ENABLED")):
         src[k] = "ui" if _meta_get(k, "") != "" else ("env" if os.environ.get(env) else "default")
@@ -652,7 +731,7 @@ def save(patch, keep_old_key=True):
 
 
 
-    for k in ("video_enabled", "enabled"):
+    for k in ("video_enabled", "enabled", "audio_enabled"):
         if k in patch:
             _meta_set(k, "1" if _truthy(patch[k]) else "0")
     for k in _BOOL_LLM_KEYS:
@@ -667,7 +746,7 @@ def save(patch, keep_old_key=True):
                 _meta_set(k, v)
             else:
                 _meta_del(k)
-    for k in ("video_models", "image_models", "chat_models"):
+    for k in ("video_models", "image_models", "audio_models", "chat_models"):
         if k in patch:
             lst = _split_models(patch[k])
             if lst:
@@ -700,6 +779,8 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     mode = str(data.get("mode") or "text").strip().lower()
     prompt = _ark.translate_prompt_marks(str(data.get("prompt") or ""))
     lim = video_limits(model)
+    label = str(lim.get("label") or "该百炼视频模型")
+    mtypes = lim.get("media_types") or {}
 
     imgs = [u for u in (data.get("images") or []) if u]
     audios = [u for u in (data.get("audios") or []) if u]
@@ -707,12 +788,12 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     ff, lf = data.get("first_frame"), data.get("last_frame")
 
 
-    for label, items, cap in (("参考图", imgs, "max_images"),
-                              ("参考视频", vids, "max_videos"),
-                              ("参考音频", audios, "max_audios")):
+    for label_item, items, cap in (("参考图", imgs, "max_images"),
+                                   ("参考视频", vids, "max_videos"),
+                                   ("参考音频", audios, "max_audios")):
         n = int(lim.get(cap) or 0)
         if n and len(items) > n:
-            return None, f"当前万相视频模型{label}最多 {n} 份，你传了 {len(items)} 份。"
+            return None, f"当前{label}{label_item}最多 {n} 份，你传了 {len(items)} 份。"
 
     media = []
 
@@ -724,28 +805,35 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
             raise RuntimeError("存在音视频参考素材，但本次调用没有提供临时 URL 上传回调。")
         return oss_fn(u, kind)
 
+    def _mtype(key):
+        
+        t = mtypes.get(key)
+        if not t:
+            raise RuntimeError("%s的能力表未声明 %s 对应的媒体类型，无法构造请求。" % (label, key))
+        return t
+
     try:
         if mode == "keyframe":
 
 
-            if imgs or audios or vids:
-                return None, ("万相 3.0 的首帧/首尾帧模式不能与参考图/视频/音频混用（官方素材组合规则）。"
-                              "请改用「参考生视频」模式，或移除多余素材。")
+            if lim.get("keyframe_exclusive", True) and (imgs or audios or vids):
+                return None, ("%s的首帧/首尾帧模式不能与参考图/视频/音频混用（官方素材组合规则）。"
+                              "请改用「参考生视频」模式，或移除多余素材。" % label)
             if not ff and not lf:
                 return None, "首尾帧模式至少需要提供首帧或尾帧图片。"
             if ff:
-                media.append({"type": "first_frame", "url": _img_url(ff)})
+                media.append({"type": _mtype("first_frame"), "url": _img_url(ff)})
             if lf:
-                media.append({"type": "last_frame", "url": _img_url(lf)})
+                media.append({"type": _mtype("last_frame"), "url": _img_url(lf)})
         else:
 
 
             for u in imgs:
-                media.append({"type": "reference_image", "url": _img_url(u)})
+                media.append({"type": _mtype("image"), "url": _img_url(u)})
             for u in vids:
-                media.append({"type": "reference_video", "url": _oss_url(u, "video")})
+                media.append({"type": _mtype("video"), "url": _oss_url(u, "video")})
             for u in audios:
-                media.append({"type": "reference_audio", "url": _oss_url(u, "audio")})
+                media.append({"type": _mtype("audio"), "url": _oss_url(u, "audio")})
     except RuntimeError as e:
         return None, str(e)
 
@@ -754,8 +842,7 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     if media:
         inp["media"] = media
     elif not prompt:
-        return None, "请填写提示词（prompt）。万相 3.0 文生视频需要提示词来描述画面。"
-
+        return None, "请填写提示词（prompt）。%s文生视频需要提示词来描述画面。" % label
 
 
     try:
@@ -766,20 +853,30 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     duration = max(int(lo), min(int(hi), dur)) if (lo and hi) else dur
 
     params = {
-        "resolution": "1080P",
-        "ratio": "adaptive",
+        "resolution": str(lim.get("default_resolution") or "1080P"),
         "duration": duration,
-        "audio": False,
-        "prompt_extend": False,
         "watermark": False,
     }
+
+    params.update(lim.get("fixed_params") or {})
+
+    resolutions = lim.get("resolutions")
     res = str(data.get("size") or "").upper()
-    if res in _RESOLUTIONS:
+    if res and (not resolutions or res in resolutions):
         params["resolution"] = res
+
     ratio = str(data.get("aspect_ratio") or "").strip()
-    if ratio in _RATIOS:
+    ratios = tuple(lim.get("ratios") or ())
+
+    if ratio not in ratios:
+        ratio = ""
+    if mode == "text" and lim.get("ratio_text_mode") == "required" and ratio in ("", "adaptive"):
+        ratio = str(lim.get("default_text_ratio") or "")
+    if ratio:
         params["ratio"] = ratio
-    if data.get("seed") not in (None, "", -1):
+
+
+    if "seed" in (lim.get("optional_params") or ()) and data.get("seed") not in (None, "", -1):
         try:
             s = int(data["seed"])
             if s >= 0:
@@ -810,8 +907,8 @@ def parse_status(body):
     err = None
     if status == "failed":
         err = (out.get("message") or out.get("code") or body.get("message")
-               or {"FAILED": "万相 3.0 任务生成失败。", "CANCELED": "万相 3.0 任务已取消。",
-                   "UNKNOWN": "任务不存在或已超过 24 小时查询有效期。"}.get(raw, "万相 3.0 任务未完成。"))
+               or {"FAILED": "百炼视频任务生成失败。", "CANCELED": "百炼视频任务已取消。",
+                   "UNKNOWN": "任务不存在或已超过查询有效期。"}.get(raw, "百炼视频任务未完成。"))
     return status, url, err
 
 

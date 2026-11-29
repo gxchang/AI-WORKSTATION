@@ -157,14 +157,18 @@ def _meta_del(key):
 
 
 
+
 CHOICE_ALLOWED = {
-    "video": ("agnes", "ark", "runninghub", "wan"),
+
+
+
+    "video": ("agnes", "ark", "wan"),
     "image": ("agnes", "ark", "ms", "wan"),
-    "tts":   ("openrouter", "mimo"),
+    "tts":   ("openrouter", "mimo", "wan"),
 
     "llm":   ("agnes", "ms", "custom", "wan"),
 }
-CHOICE_DEFAULTS = {"video": "runninghub", "image": "ms", "tts": "mimo", "llm": "agnes"}
+CHOICE_DEFAULTS = {"video": "wan", "image": "ms", "tts": "mimo", "llm": "agnes"}
 
 
 def get_choice(kind, legacy=None):
