@@ -100,27 +100,12 @@ CAPS = {
         "sequential": False, "seed": False, "png": True,
         "can_t2i": True, "can_edit": True,
     },
-    "doubao-seedream-5-0-260128": {
-        "tiers": ["2K", "3K", "4K"], "min_px": 3686400, "max_px": 16777216,
-        "max_ref_images": 14,
-        "sequential": True, "seed": False, "png": True,
-        "can_t2i": True, "can_edit": True,
-    },
-    "doubao-seedream-5-0-lite-260128": {
-        "tiers": ["2K", "3K", "4K"], "min_px": 3686400, "max_px": 16777216,
-        "max_ref_images": 14,
-        "sequential": True, "seed": False, "png": True,
-        "can_t2i": True, "can_edit": True,
-    },
-    "doubao-seedream-4-5-251128": {
-        "tiers": ["2K", "4K"], "min_px": 3686400, "max_px": 16777216,
-        "max_ref_images": 14,
-        "sequential": True, "seed": False, "png": False,
-        "can_t2i": True, "can_edit": True,
-    },
-    "doubao-seedream-4-0-250828": {
+
+
+
+    "doubao-seedream-4-0-260415": {
         "tiers": ["1K", "2K", "4K"], "min_px": 921600, "max_px": 16777216,
-        "max_ref_images": 14,
+        "max_ref_images": 10,
         "sequential": True, "seed": False, "png": False,
         "can_t2i": True, "can_edit": True,
     },

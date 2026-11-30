@@ -29,10 +29,10 @@ DEFAULTS = {
     "base_url": "https://ark.cn-beijing.volces.com/api/v3",
 
 
-    "image_models": ["doubao-seedream-5-5-261028", "doubao-seedream-5-0-flash-260915",
-                     "doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-260128",
-                     "doubao-seedream-5-0-lite-260128", "doubao-seedream-4-5-251128",
-                     "doubao-seedream-4-0-250828"],
+
+
+    "image_models": ["doubao-seedream-5-5-261028", "doubao-seedream-5-0-pro-260628",
+                     "doubao-seedream-5-0-flash-260915", "doubao-seedream-4-0-260415"],
 
 
     "video_models": ["doubao-seedance-2-5-flash-261115", "doubao-seedance-2-5-260628",

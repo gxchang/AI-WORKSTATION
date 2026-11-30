@@ -584,20 +584,23 @@ def _submit_video(data):
     model = str(data.get("model") or "").strip()
     if not model:
         model = (_video_provider_models()[0] or ["agnes-video-2.5-flash"])[0]
-
-        _w = _video_provider_state()["winner"]
-        _k = {"runninghub": _rhprov.api_key(), "ark": _arkprov.get("api_key"),
-              "wan": _wanprov.api_key(), "agnes": _cfg_key()}.get(_w)
-        if not _k:
-            return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥。"}, 500
     if _rhprov.is_video_model(model):
-        _out = _submit_video_to_runninghub(data)
+        _dest, _submit_fn = "runninghub", _submit_video_to_runninghub
     elif _arkprov.is_video_model(model):
-        _out = _submit_video_to_ark(data)
+        _dest, _submit_fn = "ark", _submit_video_to_ark
     elif _wanprov.is_video_model(model):
-        _out = _submit_video_to_wan(data)
+        _dest, _submit_fn = "wan", _submit_video_to_wan
     else:
-        _out = _submit_video_to_agnes(data)
+        _dest, _submit_fn = "agnes", _submit_video_to_agnes
+
+
+    _key_of = {"runninghub": lambda: _rhprov.api_key(),
+               "ark": lambda: _arkprov.get("api_key"),
+               "wan": lambda: _wanprov.api_key(),
+               "agnes": _cfg_key}
+    if not (_key_of.get(_dest) or _key_of["agnes"])():
+        return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥。"}, 500
+    _out = _submit_fn(data)
 
     if isinstance(_out, tuple) and len(_out) == 2 and _out[1] == 200:
         try:
@@ -609,10 +612,7 @@ def _submit_video(data):
 
 def _submit_video_to_ark(data):
     
-    if not _arkprov.get("video_enabled"):
-        return {"error": "方舟视频未启用。请在「服务商设置 → 火山方舟」勾选视频开关（与生图开关相互独立）。"}, 400
-    if not _arkprov.get("api_key"):
-        return {"error": "方舟未配置访问密钥。请在「服务商设置 → 火山方舟」填入 API Key。"}, 400
+
     model = str(data.get("model") or "").strip() or (_arkprov.video_models()[0])
     payload, err = _arkprov.to_ark_video_payload({**data, "model": model}, b64_fn=_to_b64_if_local)
     if err:
@@ -677,10 +677,7 @@ def _submit_video_to_ark(data):
 
 def _submit_video_to_wan(data):
     
-    if not _wanprov.video_enabled():
-        return {"error": "阿里云百炼视频未启用。请在「服务商设置 → 阿里云百炼」勾选视频开关。"}, 400
-    if not _wanprov.api_key():
-        return {"error": "阿里云百炼未配置 API Key。请在「服务商设置 → 阿里云百炼」填入密钥。"}, 400
+
     ep = _wanprov.endpoint()
     if not ep:
         return {"error": "阿里云百炼未填写业务空间 ID（WorkspaceId），无法拼出 Endpoint。"}, 400
@@ -851,8 +848,6 @@ def _rh_upload_materials(data):
 def _submit_video_to_runninghub(data):
     
 
-    if not _rhprov.api_key():
-        return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"}, 400
     model = str(data.get("model") or "").strip() or _rhprov.RH_ID
 
 
@@ -1169,8 +1164,7 @@ def runninghub_dryrun():
 
 def _submit_video_to_agnes(data):
     
-    if not _cfg_key():
-        return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入接口地址与密钥（或 .env 配置 AGNES_API_KEY 后重启）。"}, 500
+
 
     mode = data.get("mode", "text")
 
@@ -6562,7 +6556,7 @@ def _ark_video_status(video_id, model_name):
     base = (_arkprov.get("base_url") or "").rstrip("/")
     key = _arkprov.get("api_key") or ""
     if not key:
-        return jsonify({"error": "方舟未配置访问密钥，无法查询任务状态。"}), 502
+        return jsonify({"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（当前任务状态无法查询）。"}), 502
     try:
         resp = requests.get(
             f"{base}/contents/generations/tasks/{video_id}",
@@ -6609,7 +6603,7 @@ def _wan_video_status(video_id, model_name):
     
     key = _wanprov.api_key()
     if not key:
-        return jsonify({"error": "百炼未配置 API Key，无法查询任务状态。"}), 502
+        return jsonify({"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（当前任务状态无法查询）。"}), 502
     try:
         resp = requests.get(_wanprov.task_url(video_id),
                             headers={"Authorization": f"Bearer {key}"},
