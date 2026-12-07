@@ -4,7 +4,7 @@ import os
 import re
 import time
 
-_ROOT = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SRC_DIR = os.path.join(_ROOT, "storage", "assets")
 DIR = os.path.join(_ROOT, "storage", "thumbs")
 

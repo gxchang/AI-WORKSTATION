@@ -10,10 +10,10 @@ import uuid
 
 from flask import Blueprint, jsonify, request
 
-import media_gc as _mgc
+from core import media_gc as _mgc
 
-import thumbs as _thumbs
-import media_tools as _mt
+from core import thumbs as _thumbs
+from core import media_tools as _mt
 
 
 
@@ -644,6 +644,11 @@ def batch_upload():
     out = []
     con = _db()
     try:
+
+
+
+        from core import asset_index
+        asset_index.ensure_table(con)
         for f in files:
             if not f or not f.filename:
                 continue
@@ -655,9 +660,8 @@ def batch_upload():
 
             h, dedup, name, url = None, False, None, None
             try:
-                import asset_index
                 h = asset_index.content_hash(f)
-                hit = asset_index.find_by_hash(h)
+                hit = asset_index.find_by_hash(h, con=con)
                 if hit and os.path.isfile(os.path.join(ASSETS_DIR, hit["name"])):
                     name, url, dedup = hit["name"], hit["url"], True
             except Exception as e:
@@ -671,10 +675,10 @@ def batch_upload():
                 url = f"/assets/{name}"
                 try:
                     if h:
-                        import asset_index
                         asset_index.remember(
                             h, name, url,
                             os.path.getsize(os.path.join(ASSETS_DIR, name)), ext,
+                            con=con,
                         )
                 except Exception as e:
                     print("[WARN] 素材内容索引写入失败:", e, flush=True)
@@ -1133,7 +1137,7 @@ def _delete_one(name, from_job=None):
 
 
     try:
-        import asset_index
+        from core import asset_index
         asset_index.forget(name=name)
     except Exception as e:
         logging.getLogger(__name__).warning("清理内容索引失败 %s: %s", name, e)

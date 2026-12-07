@@ -3,13 +3,19 @@
 一个跑在自己电脑上的 AI 创作工作台。
 
 **先说最重要的一点：这东西本身不生成任何东西。** 它只是个界面加流程管理，出图、出视频、配音  
-全都要调外部接口。你得自己去申请（Agnes、OpenRouter（TTS）、MiMo（TTS/官方限时免费，功能强大）、魔搭 ModelScope、火山方舟、RunningHub、阿里云百炼（新账号有一定免费额度）或者自定义 OpenAI 兼容的LLM），  
+全都要调外部接口。你得自己去申请（Agnes、OpenRouter（TTS）、MiMo（TTS/官方限时免费，功能强大）、魔搭 ModelScope、火山方舟、ComfyUI、阿里云百炼（新账号有一定免费额度）或者自定义I、阿里云百炼（新账号有一定免费额度）或者自定义 OpenAI 兼容的LLM），  
 把地址和密钥填进设置里才能开始用。项目里不带模型，也不含额度，不配接口的话界面能打开，  
 但什么都生成不出来。
 
 数据都留在本地：会话、素材、密钥都在你自己的电脑上。生成的时候，提示词和你选的参考图会发给你配的那家服务商。
 
 ## 更新日志
+-----2026.12.07-----
+- 1、接入comfyui，支持本地与云端算力调用，深度集成视频（MiniMax H3导演台）、图片（Qwen 生图2.1系列）、音频（Qwen3-TTS系列）三个工作流，可从本项目直接使用，具体使用方案：https://feishu.doubao.com/docx/XercdcBxxoTFhCx0D6acSWm9n2b
+- 2、删除runninghub接口，不再支持
+- 3、版号机制，后续更新可在项目中提醒
+- 4、其他细节完善，修复若干BUG
+
 -----2026.11.29-----
 - 1、阿里云百炼接入minimax H3（原生768p、2k）、qwen音频系列（非流式，支持官方上百种多语音预制音色、对话设计、小说场景、音效、环境音、影视配音等）（需要获取密钥，只提供接口具体费用参考官网）
 - 2、因原作者插件删除，暂时停用runninghub接口
@@ -99,7 +105,7 @@ python，它是个空壳，能"找到"但跑不起来。
 | ------------- | ------------------------------------------------------------------------------------ |
 | Windows       | 解压后双击 `start.bat`                                                                    |
 | macOS / Linux | `./start.sh`                                                                         |
-| 想手动跑          | `pip install -r requirements.txt`，然后 `python server.py`，浏览器开 <http://127.0.0.1:5000> |
+| 想手动跑          | `pip install -r requirements.txt`，然后 `python -m server`，浏览器开 <http://127.0.0.1:5000> |
 
 第一次启动要联网装依赖和 ffmpeg，一两分钟；之后每次都是秒开。电脑上已经有的 Python 环境和 ffmpeg  
 会直接用，不重复装，也不改你的系统设置。
@@ -121,7 +127,7 @@ python，它是个空壳，能"找到"但跑不起来。
 
 ## 常见问题
 
-**端口被占用了？** 启动器改 `AIWS_PORT`（Windows 上 `set AIWS_PORT=8080`）；手动跑 `python server.py` 的改成 `PORT=8080`。
+**端口被占用了？** 启动器改 `AIWS_PORT`（Windows 上 `set AIWS_PORT=8080`）；手动跑 `python -m server` 的改成 `PORT=8080`。
 
 **依赖装不上或者很慢？** 加国内镜像：`pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`
 

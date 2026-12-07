@@ -2,12 +2,12 @@
 
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-if [ -f "$HERE/server.py" ]; then
+if [ -f "$HERE/server/__main__.py" ]; then
   APP="$HERE"
-elif [ -f "$HERE/../server.py" ]; then
+elif [ -f "$HERE/../server/__main__.py" ]; then
   APP="$(cd "$HERE/.." && pwd)"
 else
-  echo "[ERROR] server.py was not found next to this script or one level up."
+  echo "[ERROR] server/__main__.py was not found next to this script or one level up."
   exit 1
 fi
 cd "$APP"
@@ -137,7 +137,7 @@ fi
 
 mkdir -p data
 echo "[5/5] Starting service on port ${PORT} ..."
-"$PYBIN" server.py &
+"$PYBIN" -m server &
 SRV=$!
 for _ in $(seq 1 40); do
   if curl -s -o /dev/null --max-time 2 "${URL}api/config" 2>/dev/null; then

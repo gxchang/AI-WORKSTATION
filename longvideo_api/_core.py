@@ -355,7 +355,7 @@ def _stored_model(gen_params_json):
 
 
 
-import media_tools as _mt
+from core import media_tools as _mt
 
 
 def _ffmpeg():
@@ -549,6 +549,16 @@ def _db():
 
     try:
         con.execute("ALTER TABLE lv_segments ADD COLUMN finished_at REAL")
+    except sqlite3.OperationalError:
+        pass
+
+
+
+
+
+
+    try:
+        con.execute("ALTER TABLE lv_segments ADD COLUMN run_started_at REAL")
     except sqlite3.OperationalError:
         pass
 
@@ -1467,6 +1477,25 @@ def _norm_gen_params(raw):
         out["quality_tier"] = _tv
     if raw.get("accel") is not None:
         out["accel"] = "" if raw.get("accel") in ("", 0, False, "0", "false", "off") else "1"
+
+
+
+
+
+    if isinstance(raw.get("vsr"), dict):
+        _vsr = raw["vsr"]
+        _vm = str(_vsr.get("model") or "").strip().lower()
+        _choices = []
+        try:
+            import server.comfyui_provider as _cp
+            for _p in (_cp.limits().get("post_vsr") or {}).get("params") or []:
+                if isinstance(_p, dict) and _p.get("key") == "model":
+                    _choices = [str(c.get("v") or c.get("value")) for c in (_p.get("choices") or []) if isinstance(c, dict)]
+                    break
+        except Exception:
+            _choices = []
+        if _vm and (not _choices or _vm in _choices):
+            out["vsr"] = {"model": _vm}
 
 
 
@@ -3394,7 +3423,7 @@ def _resume_segment(job_id, seg):
     from . import providers as _lvprov
     _sub = _lvprov.get_submitter(_job_video_model(job_id))
     status, video_url = _sub.poll(video_id, timeout=900, should_stop=lambda: _job_cancelled(job_id),
-        on_state=lambda st: _set_job_qstate(job_id, st, seg_no=seg_no))
+        on_state=lambda st: _set_job_qstate(job_id, st, seg_no=seg_no, mark_run=(st == "running")))
     if status == "cancelled":
         return False, None, None, "任务已停止（cancel），中止轮询"
     if status != "completed" or not video_url:
@@ -3433,7 +3462,7 @@ def _resume_group(job_id, group_segs):
     _sub = _lvprov.get_submitter(seg_model)
     status, video_url = _sub.poll(
         video_id, timeout=poll_timeout, should_stop=lambda: _job_cancelled(job_id),
-        on_state=lambda st: [_set_job_qstate(job_id, st, seg_no=_gs["seg_no"]) for _gs in group_segs])
+        on_state=lambda st: [_set_job_qstate(job_id, st, seg_no=_gs["seg_no"], mark_run=(st == "running")) for _gs in group_segs])
     if status == "cancelled":
         return False, None, None, "任务已停止（cancel），中止轮询"
     if status != "completed" or not video_url:
@@ -3758,8 +3787,10 @@ def _h3_job_opts(job_id):
 
     sl = gp.get("selflift") if isinstance(gp.get("selflift"), dict) else {}
 
+    vsr = gp.get("vsr") if isinstance(gp.get("vsr"), dict) else {}
+
     return {"instance": inst, "accel": accel, "quality_tier": tier, "selflift": sl,
-            "seed": gp.get("seed")}
+            "seed": gp.get("seed"), "vsr": vsr}
 
 
 def _mirror_h3_job_cols(con, job_id, gen_params):
@@ -4005,8 +4036,8 @@ def _gen_segment(job_id, seg, prev_tail_b64):
             if _fatal:
                 print(f"[ERROR] 确定性错误({resp.status_code}) job={job_id} seg#{seg['seg_no']} 不重试: {_fatal}",
                       flush=True)
-                return False, None, None, f"{_sub.label} 拒绝（{_fatal}）：确定性错误，未重试"
-            _last_err = f"{_sub.label} {resp.status_code}: {str(detail)[:200]}"
+                return False, None, None, f"生成服务拒绝（{_fatal}）：确定性错误，未重试"
+            _last_err = f"生成服务 {resp.status_code}: {str(detail)[:200]}"
             gap = min(_JOB_GAP.get(job_id, SEG_GAP_SEC) * 2, _GAP_MAX_SEC)
             _JOB_GAP[job_id] = gap
 
@@ -4023,7 +4054,7 @@ def _gen_segment(job_id, seg, prev_tail_b64):
                 detail = resp.json()
             except Exception:
                 detail = resp.text
-            return False, None, None, f"{_sub.label} 拒绝({resp.status_code}): {detail}"
+            return False, None, None, f"生成服务拒绝({resp.status_code}): {detail}"
         body = resp.json()
 
 
@@ -4034,7 +4065,9 @@ def _gen_segment(job_id, seg, prev_tail_b64):
     if not video_id:
         return False, None, None, f"创建视频任务失败（已自动重试{max_attempts}次）：{_last_err or '限流/网络'}"
 
-    _set_job_qstate(job_id, "running", seg_no=seg["seg_no"])
+
+    _init_state, _init_run = _sub.accepted_state(video_id)
+    _set_job_qstate(job_id, _init_state, seg_no=seg["seg_no"], mark_run=_init_run)
 
 
     _JOB_LAST_SUBMIT[job_id] = time.time()
@@ -4051,7 +4084,7 @@ def _gen_segment(job_id, seg, prev_tail_b64):
 
     status, video_url = _sub.poll(video_id, timeout=poll_timeout,
                                   should_stop=lambda: _job_cancelled(job_id),
-        on_state=lambda st: _set_job_qstate(job_id, st, seg_no=seg["seg_no"]))
+        on_state=lambda st: _set_job_qstate(job_id, st, seg_no=seg["seg_no"], mark_run=(st == "running")))
     if status == "cancelled":
         return False, None, None, "任务已停止（cancel），中止轮询"
     if status != "completed" or not video_url:
@@ -4289,8 +4322,8 @@ def _gen_group(job_id, group_segs, common, sub):
             if _fatal:
                 print(f"[ERROR] 确定性错误({resp.status_code}) job={job_id} 续接组seg#"
                       f"{[s['seg_no'] for s in group_segs]} 不重试: {_fatal}", flush=True)
-                return False, None, None, f"{sub.label} 拒绝（{_fatal}）：确定性错误，未重试"
-            _last_err = f"{sub.label} {resp.status_code}: {str(detail)[:200]}"
+                return False, None, None, f"生成服务拒绝（{_fatal}）：确定性错误，未重试"
+            _last_err = f"生成服务 {resp.status_code}: {str(detail)[:200]}"
             gap = min(_JOB_GAP.get(job_id, SEG_GAP_SEC) * 2, _GAP_MAX_SEC)
             _JOB_GAP[job_id] = gap
             for _gs in group_segs:
@@ -4303,15 +4336,17 @@ def _gen_group(job_id, group_segs, common, sub):
                 detail = resp.json()
             except Exception:
                 detail = resp.text
-            return False, None, None, f"{sub.label} 拒绝({resp.status_code}): {detail}"
+            return False, None, None, f"生成服务拒绝({resp.status_code}): {detail}"
         body = resp.json()
         video_id = body.get("video_id") or body.get("id") or body.get("task_id")
         break
     if not video_id:
         return False, None, None, f"创建续接组任务失败（已自动重试{max_attempts}次）：{_last_err or '限流/网络'}"
 
+
+    _init_state, _init_run = sub.accepted_state(video_id)
     for _gs in group_segs:
-        _set_job_qstate(job_id, "running", seg_no=_gs["seg_no"])
+        _set_job_qstate(job_id, _init_state, seg_no=_gs["seg_no"], mark_run=_init_run)
 
 
     _JOB_LAST_SUBMIT[job_id] = time.time()
@@ -4321,7 +4356,7 @@ def _gen_group(job_id, group_segs, common, sub):
 
     status, video_url = sub.poll(video_id, timeout=poll_timeout,
                                  should_stop=lambda: _job_cancelled(job_id),
-        on_state=lambda st: [_set_job_qstate(job_id, st, seg_no=_gs["seg_no"]) for _gs in group_segs])
+        on_state=lambda st: [_set_job_qstate(job_id, st, seg_no=_gs["seg_no"], mark_run=(st == "running")) for _gs in group_segs])
     if status == "cancelled":
         return False, None, None, "任务已停止（cancel），中止轮询"
     if status != "completed" or not video_url:
@@ -4364,7 +4399,7 @@ _JOB_THREADS = {}
 _JOB_QSTATE = {}
 
 
-def _set_job_qstate(job_id, state, seg_no=None, attempt=None):
+def _set_job_qstate(job_id, state, seg_no=None, attempt=None, mark_run=False):
     
     if state in ("queued", "retry", "running", "submitting", "downloading"):
         _JOB_QSTATE[job_id] = state
@@ -4379,6 +4414,13 @@ def _set_job_qstate(job_id, state, seg_no=None, attempt=None):
                 else:
                     con.execute("UPDATE lv_segments SET phase=? WHERE job_id=? AND seg_no=?",
                                 (state, job_id, seg_no))
+
+
+                if mark_run and state == "running":
+                    con.execute(
+                        "UPDATE lv_segments SET run_started_at=? "
+                        "WHERE job_id=? AND seg_no=? AND (run_started_at IS NULL OR run_started_at=0)",
+                        (time.time(), job_id, seg_no))
             con.commit()
         finally:
             con.close()
@@ -5331,7 +5373,7 @@ def api_create_job():
                 con.execute(
                     """UPDATE lv_segments SET shot_no=?,is_continuation=?,prompt=?,seconds=?,
                        images_keys=?,images_urls=?,audio_urls=?,audio=?,mode=?,aspect_ratio=?,resolution=?,
-                       status='pending',started_at=0,error=NULL,video_id=NULL,video_url=NULL,
+                       status='pending',started_at=0,run_started_at=0,error=NULL,video_id=NULL,video_url=NULL,
                        local_path=NULL,tail_frame=NULL,updated_at=?,post_refine=?,post_face=?,group_id=?
                        WHERE job_id=? AND seg_no=?""",
                     (
@@ -5566,6 +5608,38 @@ def api_get_job(job_id):
 
 
     _segments_with_state(job, seg_norm, job_id)
+
+
+
+
+
+
+    try:
+        _by_no = {}
+        for _sg in seg_norm:
+            try:
+                _no = int(_sg.get("seg_no") or 0)
+            except (TypeError, ValueError):
+                _no = 0
+            if _no:
+                _by_no[_no] = _sg
+        for _sh in _shots:
+            if str(_sh.get("prompt") or "").strip():
+                continue
+            try:
+                _no = int(_sh.get("shot_no") or 0)
+            except (TypeError, ValueError):
+                _no = 0
+            _sg = _by_no.get(_no)
+            if not _sg:
+                continue
+            if _sg.get("status") != "completed" or not (_sg.get("prompt") or "").strip():
+                continue
+            if not (_sg.get("local_path") or _sg.get("final_url")):
+                continue
+            _sh["prompt"] = _sg["prompt"]
+    except Exception:
+        pass
     return jsonify(
         job=job,
         segments=seg_norm,
@@ -5622,6 +5696,13 @@ def _derive_stage(status, stored, seg_count=0):
 
 
 
+def _fmt_dur(sec):
+    
+    sec = max(0, int(sec or 0))
+    m, s = divmod(sec, 60)
+    return ("%d分%d秒" % (m, s)) if m else ("%d秒" % s)
+
+
 
 _PHASE_LABEL = {
     "submitting": "提交中",
@@ -5641,6 +5722,8 @@ def _human_error(raw):
     txt = str(raw or "").strip()
     if not txt:
         return ""
+
+    txt = _re.sub(r"\bRunningHub\b", "生成服务", txt, flags=_re.I)
     mark = "（确定性错误，未重试）" if _re.search(r"确定性错误|未重试", txt) else ""
     msg = ""
 
@@ -5718,8 +5801,24 @@ def _seg_state(seg, job_status=None, group_head=None):
     _rlabel = ("重试本段" if st == "failed"
                else "生成本段" if _skipped
                else "重新生成本段" if st == "cancelled" else "")
+
+
+
+
+
+
+
+    _dur_txt = ""
+    _t0 = seg.get("run_started_at") or seg.get("started_at")
+    if st == "completed":
+        _e_at = seg.get("finished_at") or seg.get("updated_at") or 0
+        if _t0 and _e_at >= _t0:
+            _dur_txt = " · 耗时" + _fmt_dur(_e_at - _t0)
+    elif st == "processing" and ph_eff == "running" and _t0:
+        _dur_txt = " · 已" + _fmt_dur(time.time() - _t0)
     return {
         "status": st,
+        "duration_text": _dur_txt,
         "phase": ph_eff,
         "phase_attempt": seg.get("phase_attempt"),
         "label": label,
@@ -5779,25 +5878,56 @@ def _job_state(job, segs=None):
     s_at = job.get("started_at") or 0
     f_at = job.get("finished_at") or 0
     if not s_at:
-
-
         _starts = [x.get("started_at") for x in segs if x.get("started_at")]
         s_at = min(_starts) if _starts else 0
     if terminal and not f_at:
         _fin = [(x.get("finished_at") or x.get("updated_at")) for x in segs
                 if (x.get("finished_at") or x.get("updated_at"))]
         f_at = max(_fin) if _fin else (job.get("updated_at") or 0)
-    elapsed = max(0, int(((f_at if terminal else _now) - s_at))) if s_at else 0
+
+
+
+
+
+
+
+
+
+
+
+
+    _units = {}
+    for x in segs:
+        _xs = (x.get("status") or "").strip()
+        _xp = (x.get("phase") or "").strip()
+        _t0 = x.get("run_started_at") or x.get("started_at") or 0
+        if not _t0:
+            continue
+        if _xs in ("completed", "failed", "cancelled"):
+            _te = x.get("finished_at") or x.get("updated_at") or 0
+            _is_term = True
+        elif _xs in ("processing", "running") and _xp == "running":
+            _te = _now
+            _is_term = False
+        else:
+            continue
+        if not _te:
+            continue
+        _key = (x.get("video_id") or "").strip() or ("seg:" + str(x.get("seg_no")))
+        _u = _units.setdefault(_key, {"t0": _t0, "te": _te, "all_term": True})
+        _u["t0"] = min(_u["t0"], _t0)
+        _u["te"] = max(_u["te"], _te)
+        _u["all_term"] = _u["all_term"] and _is_term
+    _unit_prod = [max(0.0, u["te"] - u["t0"]) for u in _units.values()]
+    elapsed = int(sum(_unit_prod))
     eta = None
     if st in ("processing", "pending", "running"):
-        remain = max(0, total - done)
-        done_timed = [x for x in segs
-                      if x.get("status") == "completed" and x.get("started_at")
-                      and (x.get("finished_at") or x.get("updated_at"))]
-        if remain:
-            avg = (sum((x.get("finished_at") or x.get("updated_at")) - x["started_at"]
-                       for x in done_timed) / len(done_timed)) if done_timed else 95
-            eta = int(remain * avg)
+
+        _done_units = [d for d, u in zip(_unit_prod, _units.values()) if u["all_term"]]
+        _remain_units = max(0, len(_units) - len(_done_units))
+        if _remain_units:
+            avg = (sum(_done_units) / len(_done_units)) if _done_units else 95
+            eta = int(_remain_units * avg)
 
 
 
@@ -5867,7 +5997,7 @@ def _segments_with_state(job, segs, job_id):
 
 _SEG_COLS = (
     "seg_no,shot_no,is_continuation,prompt,seconds,status,local_path,video_id,video_url,error,mode,"
-    "audio,audio_urls,images_keys,images_urls,started_at,finished_at,real_seconds,created_at,updated_at,prompt_history,"
+    "audio,audio_urls,images_keys,images_urls,started_at,finished_at,run_started_at,real_seconds,created_at,updated_at,prompt_history,"
     "post_refine,post_face,phase,phase_attempt,"
 
 
@@ -5919,9 +6049,11 @@ def api_list_jobs():
         items = []
         for j in rows:
             j = dict(j)
+
+
+
             _segs = [dict(s) for s in con.execute(
-                "SELECT seg_no,status,error,is_continuation,started_at,finished_at,updated_at "
-                "FROM lv_segments WHERE job_id=?", (j["id"],)
+                "SELECT " + _SEG_COLS + "FROM lv_segments WHERE job_id=? ORDER BY seg_no", (j["id"],)
             ).fetchall()]
 
 
@@ -6073,7 +6205,7 @@ def api_retry_job(job_id):
             (job_id,)
         ).fetchone()["c"]
         con.execute(
-            "UPDATE lv_segments SET status='pending', error=NULL, started_at=0, video_id=NULL, "
+            "UPDATE lv_segments SET status='pending', error=NULL, started_at=0, run_started_at=0, video_id=NULL, "
             "phase=NULL, phase_attempt=0 "
             "WHERE job_id=? AND status IN ('failed','pending','cancelled')", (job_id,)
         )
@@ -6678,6 +6810,13 @@ def api_regen_segment(job_id, seg_no):
 
 
 
+
+
+
+        _archive_gen_meta = _prov_meta(job_id, seg_no)[0]
+        _snap_model = (seg.get("model") or "").strip()
+        if _snap_model:
+            _archive_gen_meta["model"] = _snap_model
         hist.append({
             "ver": max([h.get("ver") or 0 for h in hist] + [len(hist)]) + 1,
             "ts": time.time(),
@@ -6695,6 +6834,25 @@ def api_regen_segment(job_id, seg_no):
             "post_face": _old_fc,
             "aspect_ratio": _old_aspect,
             "resolution": _old_res,
+
+
+
+
+            "model": (seg.get("model") or "").strip(),
+            "mode": (seg.get("mode") or "").strip(),
+
+            "job_opts": _h3_job_opts(job_id),
+
+
+
+
+
+
+
+
+
+
+            "gen_meta": _archive_gen_meta,
         })
         _update_seg(job_id, seg_no, prompt_history=json.dumps(hist, ensure_ascii=False))
 
@@ -6748,7 +6906,7 @@ def api_regen_segment(job_id, seg_no):
 
 
     _update_seg(job_id, seg_no, status="processing", error=None, started_at=time.time(),
-                phase="submitting", phase_attempt=0)
+                run_started_at=0, phase="submitting", phase_attempt=0)
 
 
 

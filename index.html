@@ -9,7 +9,7 @@
 <title>AI生成工作台</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEyIDExIDY0IDY3Ij48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImIiIGN4PSIzNCUiIGN5PSIyNCUiIHI9IjgyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjQ1YzdhIi8+PHN0b3Agb2Zmc2V0PSIuNTIiIHN0b3AtY29sb3I9IiM0NjNmNWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyOTI0MzgiLz48L3JhZGlhbEdyYWRpZW50PjxyYWRpYWxHcmFkaWVudCBpZD0iZSIgY3g9IjQyJSIgY3k9IjMwJSIgcj0iNzYlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmU2YjgiLz48c3RvcCBvZmZzZXQ9Ii40NiIgc3RvcC1jb2xvcj0iI2Q4YTA1NCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzdjNTIyMCIvPjwvcmFkaWFsR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGQ9Ik0yNCAzMyBRMjAgMTEgMzMgMTkgUTQxIDI0IDQxIDM0IFoiIGZpbGw9InVybCgjYikiLz48cGF0aCBkPSJNNjQgMzMgUTY4IDExIDU1IDE5IFE0NyAyNCA0NyAzNCBaIiBmaWxsPSJ1cmwoI2IpIi8+PHBhdGggZD0iTTQ0IDE1IEM2MyAxNSA3NiAyOSA3NiA0OCBDNzYgNjcgNjMgNzggNDQgNzggQzI1IDc4IDEyIDY3IDEyIDQ4IEMxMiAyOSAyNSAxNSA0NCAxNSBaIiBmaWxsPSJ1cmwoI2IpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjU1IiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDciIHJ4PSIyLjkiIHJ5PSI4IiBmaWxsPSIjMzMyNDEzIiBvcGFjaXR5PSIuODUiLz48ZWxsaXBzZSBjeD0iNTUiIGN5PSI0NyIgcng9IjIuOSIgcnk9IjgiIGZpbGw9IiMzMzI0MTMiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjMwIiBjeT0iNDIiIHI9IjIuNyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjkyIi8+PGNpcmNsZSBjeD0iNTIiIGN5PSI0MiIgcj0iMi43IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTIiLz48cGF0aCBkPSJNNDEgNTkgTDQ3IDU5IEw0NCA2Mi41IFoiIGZpbGw9IiNkOThjYWUiLz48cGF0aCBkPSJNNDQgNjIuNSBRNDAgNjcgMzYgNjQgTTQ0IDYyLjUgUTQ4IDY3IDUyIDY0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlN2MyZDMiIHN0cm9rZS13aWR0aD0iMS40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+">
 
-<link rel="stylesheet" href="/api/base_style.css?v=20261128a">
+<link rel="stylesheet" href="/api/base_style.css?v=20261203a">
 <script>
 
 try { var _wbv = localStorage.getItem("wb_cur_view"); if (_wbv && _wbv !== "session") document.documentElement.classList.add("boot-defer"); } catch (e) {}
@@ -43,7 +43,26 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   </div>
   <div class="side-foot" data-page-node-id="pR0v1d3rF00t000000001">
     <button class="side-entry" id="provBtn" data-page-node-id="pR0v1d3rBtN00000000001"><span class="prov-gear" aria-hidden="true" data-page-node-id="pR0v1d3rGe000000000001"></span><span class="side-txt">服务商设置</span></button>
+    
+    <div class="upd-entry" id="updEntry" hidden>
+      <button type="button" class="upd-badge" id="updBadge"><span class="upd-ver" id="updVer"></span><span class="upd-tip" id="updTip" hidden>可更新</span></button>
+      <div class="upd-panel" id="updPanel" hidden>
+        <div class="upd-notes" id="updNotes"></div>
+        <button type="button" class="upd-apply" id="updApply" hidden>下载并更新</button>
+      </div>
+    </div>
   </div>
+  <style>
+    .upd-entry{margin-top:2px}
+    .upd-badge{width:100%;display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--mut-2);font:inherit;font-size:11.5px;cursor:default;text-align:left}
+    .upd-badge.can{color:var(--vio);cursor:pointer}
+    .upd-badge.can:hover{background:var(--card-2)}
+    .upd-tip{margin-left:auto;padding:1px 6px;border-radius:8px;background:var(--vio-soft);font-size:10.5px}
+    .upd-panel{padding:4px 11px 8px;font-size:11.5px;color:var(--mut-2)}
+    .upd-notes{white-space:pre-wrap;line-height:1.55;max-height:180px;overflow:auto}
+    .upd-apply{margin-top:8px;width:100%;padding:7px 10px;border:1px solid var(--vio-line);border-radius:8px;background:var(--vio-soft);color:var(--vio);font:inherit;font-size:12px;cursor:pointer}
+    .upd-apply:hover{background:var(--vio)}
+  </style>
 </aside>
 
 
@@ -79,7 +98,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
       <button class="prov-tab" id="provTabAudio" data-tab="audio" type="button">OpenRouter</button>
       <button class="prov-tab" id="provTabMimo" data-tab="mimo" type="button">MiMo</button>
       <button class="prov-tab" id="provTabArk" data-tab="ark" type="button">火山方舟</button>
-      <button class="prov-tab tab-disabled" id="provTabRh" data-tab="rh" type="button" disabled title="RunningHub 接口已停用">RunningHub</button>
+      <button class="prov-tab" id="provTabRh" data-tab="rh" type="button">ComfyUI</button>
       <button class="prov-tab" id="provTabMs" data-tab="ms" type="button">魔搭</button>
       <button class="prov-tab" id="provTabWan" data-tab="wan" type="button">阿里云百炼</button>
       <button class="prov-tab" id="provTabCustom" data-tab="custom" type="button">自定义 OpenAI</button>
@@ -257,42 +276,47 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         </div>
       </div>
 
-      <div class="prov-pane prov-pane-off" id="provPaneRh" style="display:none">
+      <div class="prov-pane" id="provPaneRh" style="display:none">
         <div class="prov-fld">
-          <label for="rhBase">接口地址（Base URL）</label>
-          <input id="rhBase" type="text" spellcheck="false" autocomplete="off" placeholder="https://www.runninghub.cn">
+          <label for="rhBase">ComfyUI 服务地址（Base URL）</label>
+          <input id="rhBase" type="text" spellcheck="false" autocomplete="off" placeholder="https://实例ID-8188.container.x-gpu.com">
+          <div class="prov-hint">本地填 http://127.0.0.1:8188；云端 ComfyUI 的公网地址（如 https://实例ID-8188.container.x-gpu.com，云端可能每次销毁实例后都需要重新填，不销毁则无需重填），使用前请确认指定导演台插件节点、相关生图插件、相关音频生成插件、相关模型已安装</div>
+          <a class="prov-key-link" href="https://feishu.doubao.com/docx/XercdcBxxoTFhCx0D6acSWm9n2b" target="_blank" rel="noopener noreferrer">部署方案</a>
         </div>
         <div class="prov-fld">
-          <label for="rhKey">访问密钥（API Key）</label>
-          <input id="rhKey" type="password" spellcheck="false" autocomplete="off" placeholder="未配置">
-          
-          <div class="prov-key-foot" style="display:flex;align-items:center;gap:10px;margin-top:4px">
-            <div class="prov-hint" id="rhAcctLine" style="display:none;margin:0">
-              密钥类型：<b id="rhAcctType" style="color:var(--vio)">—</b>
-              <span style="margin:0 6px;color:var(--line)">|</span>
-              剩余RH币：<b id="rhAcctCoins" style="color:var(--vio)">—</b>
-              <span style="margin:0 6px;color:var(--line)">|</span>
-              积分：<b id="rhAcctPoint" style="color:var(--vio)">—</b>
-              <span style="margin:0 6px;color:var(--line)">|</span>
-              钱包余额：<b id="rhAcctMoney" style="color:var(--vio)">—</b>
-              <span style="margin:0 6px;color:var(--line)">|</span>
-              当前运行：<b id="rhAcctRun" style="color:var(--vio)">—</b>
-            </div>
-            <a class="prov-key-link" href="https://www.runninghub.cn?inviteCode=zbnyr3sw"
-               target="_blank" rel="noopener noreferrer"
-               style="margin-left:auto;white-space:nowrap">获取密钥</a>
-          </div>
+          <label for="rhKey">访问密钥（可选）</label>
+          <input id="rhKey" type="password" spellcheck="false" autocomplete="off" placeholder="无鉴权可留空">
+          <div class="prov-hint">无鉴权可不填</div>
         </div>
         <div class="prov-fld">
           <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
             <label class="prov-chk" for="rhVideoEnabled" style="display:flex;align-items:center;margin:0;padding:0;line-height:1">
-              <input type="checkbox" id="rhVideoEnabled" style="margin:0" disabled>
+              <input type="checkbox" id="rhVideoEnabled" style="margin:0">
             </label>
-            <label for="rhWorkflow" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MiniMax H3（不支持修改，勾选启用为视频服务商）</label>
+            <label for="rhWorkflow" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">MiniMax H3 导演台（勾选启用为视频服务商）</label>
             <span class="prov-hint" id="rhVideoStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
           </div>
-          <input id="rhWorkflow" type="text" spellcheck="false" autocomplete="off" placeholder="2114605659261071361">
-          <div class="prov-hint">接入：MiniMax H3 / Lora加速 / 二次采样 / 脸部修复</div>
+          <div class="prov-hint">接入：MiniMax H3 / 质量档标准·快速 / 二次采样 / 脸部修复 / RelayVSR 超分(2X·4X)</div>
+        </div>
+        <div class="prov-fld">
+          <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
+            <label class="prov-chk" for="rhImageEnabled" style="display:flex;align-items:center;margin:0;padding:0;line-height:1">
+              <input type="checkbox" id="rhImageEnabled" style="margin:0">
+            </label>
+            <label for="rhImageEnabled" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Qwen 图片（勾选启用为生图服务商）</label>
+            <span class="prov-hint" id="rhImageStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
+          </div>
+          <div class="prov-hint">接入：Qwen 图片模型</div>
+        </div>
+        <div class="prov-fld">
+          <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
+            <label class="prov-chk" for="rhAudioEnabled" style="display:flex;align-items:center;margin:0;padding:0;line-height:1">
+              <input type="checkbox" id="rhAudioEnabled" style="margin:0">
+            </label>
+            <label for="rhAudioEnabled" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Qwen 音频（勾选启用为音频服务商）</label>
+            <span class="prov-hint" id="rhAudioStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
+          </div>
+          <div class="prov-hint">接入：Qwen3-TTS 模型</div>
         </div>
         <div class="prov-test-row">
           <button class="prov-test" id="rhTest">测试连接</button>
@@ -616,6 +640,22 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           <div class="seg-pop"></div>
         </div>
         
+        <div class="seg" id="audioRateSel" data-seg="audioRate" style="display:none" data-scope="audio">
+          <button type="button" class="seg-cur"><span class="seg-tx">24KHz</span><span class="seg-ar ic ic-chevron-down"></span></button>
+          <select id="audioRate" style="display:none">
+            <option value="24KHz" selected>24KHz</option>
+            <option value="48KHz">48KHz</option>
+          </select>
+          <div class="seg-pop"></div>
+        </div>
+        
+        <button type="button" class="icon-btn apg-help" id="audioLangHelp"
+                data-tip-title="支持语种（自动检测）"
+                data-tip="中文、英文、日语、韩语、德语、法语、俄语、葡萄牙语、西班牙语、意大利语"
+                aria-label="支持语种" style="display:none" data-scope="audio">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.6 9a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"></path><path d="M12 17h.01"></path></svg>
+        </button>
+        
         <div class="seg" id="audioDemoSel" data-seg="audioDemo" style="display:none" data-scope="audio">
           <button type="button" class="seg-cur"><span class="seg-tx">效果示例</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
@@ -682,10 +722,8 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         </div>
 
         
-
-        
         <div class="seg" id="rhTierSel" style="display:none" data-scope="video">
-          <button type="button" class="seg-cur"><span class="seg-tx">质量档：官方（20步）</span><span class="seg-ar ic ic-chevron-down"></span></button>
+          <button type="button" class="seg-cur"><span class="seg-tx">质量档：快速（6步）</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
         <div class="seg" id="rhRefineSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx">二次采样：关</span><span class="seg-ar ic ic-chevron-down"></span></button>
@@ -693,10 +731,9 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         <div class="seg" id="rhFaceSel" style="display:none" data-scope="video">
           <button type="button" class="seg-cur"><span class="seg-tx">脸部修复：关</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-        <div class="seg" id="rhInstSel" style="display:none" data-scope="video">
-          <button type="button" class="seg-cur"><span class="seg-tx" id="rhInstTx">Plus</span><span class="seg-ar ic ic-chevron-down"></span></button>
+        <div class="seg" id="rhVsrSel" style="display:none" data-scope="video">
+          <button type="button" class="seg-cur"><span class="seg-tx">超分：关</span><span class="seg-ar ic ic-chevron-down"></span></button>
         </div>
-
         <div class="seg" id="styleSel" data-seg="style" style="display:none" data-page-node-id="QCNeLOO9CRLN7elpkBWxMj" data-scope="image">
           <button type="button" class="seg-cur" data-page-node-id="dVE38A9uM9Cfo3Zd0V4Z7V"><span class="seg-tx" data-page-node-id="507rjzemEXsUuBaLYtTzJ6">无风格</span><span class="seg-ar ic ic-chevron-down" data-page-node-id="iFr0rZjFIB2hg6NHACoDvE"></span></button>
           <select id="style" style="display:none" data-page-node-id="RiV1lVLsXmbbJgtJyd8oqU"></select>
@@ -710,6 +747,12 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         </div>
 
         <div class="send-row" data-page-node-id="YJ1zJvAmz9ni7dpYEovtuJ">
+          
+          <button type="button" class="icon-btn apg-help" id="h3VramTip" style="display:none"
+                  data-tip="请合理配置二次采样、脸部修复、超分功能（例：在不开二采选定分辨率为480p开2x最终视频为960p，开4x最终视频为1920p；选定480p开二采1mp放大后分辨率为768P再开2X放大最终视频为1536p，开4x最终分辨率为3072p；其他档位以此类推），小内存不可全开，生成过程中如遇到报错既显存不足，请自行调整参数或使用更大的显卡配置！"
+                  aria-label="后处理显存提示" data-scope="video">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.6 9a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"></path><path d="M12 17h.01"></path></svg>
+          </button>
           <button type="button" class="polish-btn" id="audioPolish" title="智能润色" style="display:none">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
               <path d="M12 2.5l1.7 4.6 4.6 1.7-4.6 1.7L12 15.1l-1.7-4.6L5.7 8.8l4.6-1.7L12 2.5z"/>
@@ -719,6 +762,10 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           </button>
           
           <button type="button" class="polish-btn" id="h3PromptOpt" title="优化提示词（H3 六段）" style="display:none" data-scope="video">
+            <span class="ic ic-spark" aria-hidden="true" style="width:22px;height:22px"></span>
+          </button>
+          
+          <button type="button" class="polish-btn" id="qwenPeOpt" title="提示词增强" aria-label="提示词增强" style="display:none" data-scope="image">
             <span class="ic ic-spark" aria-hidden="true" style="width:22px;height:22px"></span>
           </button>
           <button class="send" id="send" title="生成" data-page-node-id="aaraEf2BHrY8rbIGNdPtiO"><span class="ic ic-arrow-up" data-page-node-id="E3lpQBLKoHJGdRwYpbj7I1"></span></button>
@@ -734,7 +781,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
 
 <script src="/api/waveform.js?v=20261010a"></script>
 
-<script src="/api/longvideo_ui.js?v=20261124j"></script>
+<script src="/api/longvideo_ui.js?v=20261206a"></script>
 <div class="at-pop" id="atpop" data-page-node-id="RouEFDOwMOhgyF1Ngo2Ym9">
   <div class="at-hd" id="atHead" data-page-node-id="i0vFw3jzxFqIJpw8v6A4QP">选择素材插入</div>
   <div id="atList" data-page-node-id="l2hwoVK4rSw6pEqG2URnEL"></div>
@@ -917,19 +964,19 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <div class="amp-list" id="agentModelPrefList"></div>
 </div>
 
-<script src="/api/base_ui.js?v=20261130a"></script>
+<script src="/api/base_ui.js?v=20261206b"></script>
 
   <script src="/api/assets_ui.js?v=20261126a"></script>
   <script src="/api/assets_picker.js?v=20261126a"></script>
-  <script src="/api/imageedit_ui.js?v=20261104a"></script>
+  <script src="/api/imageedit_ui.js?v=20261205a"></script>
   <link rel="stylesheet" href="/api/canvas_style.css?v=20261124a">
   <script src="/api/canvas_dagre.js?v=20260930i"></script>
   <script src="/api/canvas_manager.js?v=20261104a"></script>
   
   <script src="/api/canvas_timeline.js?v=20261104c"></script>
-  <script src="/api/canvas_stage.js?v=20261127i"></script>
+  <script src="/api/canvas_stage.js?v=20261205d"></script>
 <script src="/api/tts_upload.js?v=20260918d"></script>
-<script src="/api/audio_ui.js?v=20261128c"></script>
+<script src="/api/audio_ui.js?v=20261206a"></script>
 
 
 <button id="themeToggle" class="theme-toggle" type="button" data-tip="切换深色主题" title="切换深色主题" aria-label="切换深色主题">

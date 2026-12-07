@@ -1,0 +1,103 @@
+{
+  "id": "aigc-genius-allinone",
+  "revision": 0,
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "AigcStudioGenius",
+      "pos": [
+        60,
+        80
+      ],
+      "size": [
+        520,
+        900
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AigcStudioGenius"
+      },
+      "widgets_values": [
+        "文生图",
+        "Qwen-Image-2.1",
+        "一只赛博朋克风格的猫，霓虹灯光，电影质感",
+        "1:1 · 2048×2048",
+        0,
+        "randomize",
+        40,
+        1.0,
+        "euler",
+        "simple",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "（不使用）",
+        "关",
+        1.0,
+        "关"
+      ],
+      "title": "图片生成 · 一体节点"
+    },
+    {
+      "id": 2,
+      "type": "MarkdownNote",
+      "pos": [
+        620,
+        80
+      ],
+      "size": [
+        520,
+        900
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "# 图片生成 · 一体节点（Qwen-Image 2.1）\n\n## 下载模型（放进 ComfyUI 对应目录，文件名不变）\n| 用途 | 下载文件 | 放置目录 |\n|---|---|---|\n| Qwen-Image-2.1（`model=Qwen-Image-2.1`） | `qwen_image_2.1_int8_convrot.safetensors` | `models/diffusion_models/` |\n| Qwen-Image-2.1-Turbo（`model=Qwen-Image-2.1-Turbo`，按需） | `qwen_image_2.1_turbo_int8_convrot.safetensors` | `models/diffusion_models/` |\n| 文本编码器（两模型共用） | `qwen3vl_8b_int8_convrot.safetensors` | `models/text_encoders/` |\n| VAE（两模型共用） | `qwen_image_2.1_vae_bf16.safetensors` | `models/vae/` |\n| PE 提示词增强（`pe=开`，按需） | `qwen3.5_9b_*_pe_t2i` / `_pe_i2i`.safetensors | `models/text_encoders/` |\n| 图片超分（`upscale=4K/8K`，按需） | `RealESRGAN_x4plus.pth` | `models/upscale_models/` |\n下载源优先魔搭 `www.modelscope.cn/models/Comfy-Org/Qwen-Image-2.1`。Turbo 是官方 8 步蒸馏 checkpoint（不是 LoRA 加速），与 Qwen-Image-2.1 共用文本编码器和 VAE，只换 diffusion model。\n\n**只操作这一个节点**，模型、模式、提示词、画幅、参考图上传、PE、超分全在上面。\n\n## 快速上手\n1. **模型**：`Qwen-Image-2.1`=官方 40 步；`Qwen-Image-2.1-Turbo`=官方 8 步。切换模型自动联动步数；采样器/调度器两模型统一 euler/simple，无需手动改\n2. **模式**：文生图直出；图生图吞参考图做编辑。两模型都支持\n3. **提示词**：只写正向。文生图写画面描述；图生图写编辑指令（按「改什么 + 保留什么」写）。**没有负向提示词控件**——Qwen 官方 cfg=1 路径不使用负向 conditioning\n4. **画幅**：Qwen-Image 2.1 官方 7 档，官方即 2K（1:1=2048×2048）。要 4K/8K 用下方「超分」下拉；没有 2K 超分档\n5. **上传**：图生图时在 `image1_name` 选主图或上传；`image2`~`image16` 可选（2.1 最多 **16 张**参考图）\n6. **PE**：提示词增强（Qwen3.5-9B），官方默认关；开=先用 PE 改写提示词再出图，更慢但通常更好\n7. **超分**：`关`=官方 2K 直出；`4K`=RealESRGAN x4 后按官方 4K 表逐画幅缩放（约 16MP，1:1=4096²、16:9=5248×2944）；`8K`=x4 结果原样不缩（约 67MP，1:1=8192²、16:9=11008×6144，需更高显存）。4K/8K 均为本插件自加后处理，非 Qwen 官方原生能力。\n\n## 采样参数（两模型采样器/调度器一致，步数随模型切换）\n| 模型 | 步数 | CFG | 采样器 | 调度器 |\n|---|---|---|---|---|\n| Qwen-Image-2.1 | 40 | 1.0 | euler | simple |\n| Qwen-Image-2.1-Turbo | 8 | 1.0 | euler | simple |\n两模型采样器/调度器统一为官方 ComfyUI 模板值（t2i 与 image_edit 两份 KSampler 均为 euler/simple）；Turbo 官方只规定 8 步 + CFG=1 + checkpoint 内置 schedule，差异仅在步数与权重。采样参数面板上都能手动改，改后立即生效。2.1 走模型内建 flow matching，**没有 shift 控件**。\n\n## 注意\n- 图生图必须选主图（image1_name），否则报错。\n- 局部编辑：原图进 image1_name、黑白蒙版走 mask_name（白底=不动、黑=要改），不占参考图槽。\n- 输出固定 `aigc_` 前缀，工作台按此识别。\n"
+      ],
+      "title": "使用说明"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

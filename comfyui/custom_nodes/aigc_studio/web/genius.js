@@ -1,0 +1,14 @@
+import{app}from"../../scripts/app.js";const NODE="AigcStudioGenius";const IMG_WIDGETS=Array.from({length:16},(_,i)=>"image"+(i+1)+"_name");const IMG_ONLY_WIDGETS=["denoise","mask_name"];const LABELS={mode:"模式",model:"模型",prompt:"提示词",canvas:"画幅",seed:"随机种子",steps:"采样步数",cfg:"CFG 引导",sampler:"采样器",scheduler:"调度器",image1_name:"① 主图（上传）",...Object.fromEntries(Array.from({length:15},(_,i)=>["image"+(i+2)+"_name","参考图"+(i+2)+"（上传）"])),denoise:"降噪强度",mask_name:"局部编辑蒙版",upscale:"超分",};const MODEL_RECIPES={"Qwen-Image-2.1":{steps:40,cfg:1.0,sampler:"euler",scheduler:"simple"},"Qwen-Image-2.1-Turbo":{steps:8,cfg:1.0,sampler:"euler",scheduler:"simple"},};function syncModel(node){if(!node||!node.widgets)return;const byName={};for(const w of node.widgets)if(w&&w.name)byName[w.name]=w;const mw=byName["model"];if(!mw)return;const r=MODEL_RECIPES[String(mw.value).trim()];if(!r)return;const pairs=[["steps",r.steps],["cfg",r.cfg],["sampler",r.sampler],["scheduler",r.scheduler]];for(const[name,val]of pairs){const w=byName[name];if(w&&w.value!==val)w.value=val;}}
+function setRendered(w,show){if(!w)return;try{w.hidden=!show;}catch(e){}
+try{if(show){if(w.visibility&&typeof w.visibility==="object"&&w.visibility.__aigc){w.visibility=null;}}else{w.visibility={surfaces:{canvas:"never"},suppression:{byExtension:false},__aigc:true,};}}catch(e){}}
+function apply(node){if(!node||!node.widgets)return;const byName={};for(const w of node.widgets){if(!w||!w.name)continue;byName[w.name]=w;if(LABELS[w.name]&&w.label!==LABELS[w.name])w.label=LABELS[w.name];}
+const mode=byName["mode"];const isImg=!!mode&&String(mode.value).trim()==="图生图";for(const name of IMG_WIDGETS)setRendered(byName[name],isImg);for(const name of IMG_ONLY_WIDGETS)setRendered(byName[name],isImg);try{node.setDirtyCanvas(true,true);}catch(e){}}
+app.registerExtension({name:"AigcStudio.GeniusModeSync",async nodeCreated(node){if(node.comfyClass!==NODE)return;try{node.category="图片生成";}catch(e){}
+let mode=null;for(const w of node.widgets||[]){if(w&&w.name==="mode"){mode=w;break;}}
+if(mode){const prev=mode.callback;mode.callback=function(...args){if(typeof prev==="function"){try{prev.apply(this,args);}catch(e){}}
+apply(node);};}
+let mw=null;for(const w of node.widgets||[]){if(w&&w.name==="model"){mw=w;break;}}
+if(mw){const prevModel=mw.callback;mw.callback=function(...args){if(typeof prevModel==="function"){try{prevModel.apply(this,args);}catch(e){}}
+syncModel(node);};}
+setTimeout(()=>{apply(node);syncModel(node);},0);const prevConfigure=node.onConfigure;node.onConfigure=function(...args){if(typeof prevConfigure==="function"){try{prevConfigure.apply(this,args);}catch(e){}}
+apply(node);syncModel(node);};},});

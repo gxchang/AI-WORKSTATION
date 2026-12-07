@@ -7,6 +7,9 @@ TTS_PROVIDERS = (
     {"key": "mimo", "label": "小米 MiMo"},
     {"key": "openrouter", "label": "OpenRouter"},
     {"key": "wan", "label": "阿里云百炼"},
+
+
+    {"key": "comfyui", "label": "Qwen 音频"},
 )
 TTS_PROVIDER_ORDER = tuple(p["key"] for p in TTS_PROVIDERS)
 TTS_PROVIDER_LABELS = {p["key"]: p["label"] for p in TTS_PROVIDERS}
@@ -108,6 +111,27 @@ _TAG_GROUPS_SING = _TAG_GROUPS_ALL + ("sing",)
 
 
 
+
+
+
+
+
+
+
+
+
+
+_COMFYUI_TTS_SPEAKERS = (
+    {"id": "Serena", "name": "苏瑶", "langs": ["中文"], "gender": "女", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/F05.wav"},
+    {"id": "Uncle_Fu", "name": "福伯", "langs": ["中文"], "gender": "男", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/aopeng@m22.wav"},
+    {"id": "Vivian", "name": "十三", "langs": ["中文"], "gender": "女", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/F062.wav"},
+    {"id": "Aiden", "name": "艾登", "langs": ["英文"], "gender": "男", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/m11.wav"},
+    {"id": "Ryan", "name": "甜茶", "langs": ["英文"], "gender": "男", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/qs_m36.wav"},
+    {"id": "Ono_Anna", "name": "小野杏", "langs": ["日语"], "gender": "女", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/jp@f3001.wav"},
+    {"id": "Sohee", "name": "素熙", "langs": ["韩语"], "gender": "女", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/ko@f02.wav"},
+    {"id": "Dylan", "name": "晓东", "langs": ["中文方言-北京话"], "gender": "男", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/beijing_dialect@m325.wav"},
+    {"id": "Eric", "name": "程川", "langs": ["中文方言-四川话"], "gender": "男", "demo": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-0115/qwen-tts-b4672c28.wav"},
+)
 
 MIMO_PRESET_VOICES = (
     {"id": "mimo_default", "name": "MiMo-默认", "lang": "", "gender": "",
@@ -483,6 +507,71 @@ TTS_MODELS = {
             "stream": False,
         },
     },
+
+
+
+
+
+
+
+
+
+    "comfyui-qwen-tts-voice": {
+        "provider": "comfyui",
+        "label": "Qwen 官方配音",
+        "agent_hint": (
+            "自建 ComfyUI · Qwen3-TTS 官方配音。text 正文照常填台词；从 preset_voice 挑官方 9 音色；"
+            "专业模式音色描述写进 instruct（语气）。无 speed、无括号 tags。"
+        ),
+        "caps": {
+            "ref": {"mode": "none", "formats": [], "maxBytes": 0},
+            "preset": {"mode": "list", "voices": list(_COMFYUI_TTS_SPEAKERS),
+                       "default": "Vivian"},
+            "design": None,
+            "speed": None,
+            "tag_groups": (),
+            "prompt_target": "assistant",
+            "optimize_text_preview": False,
+            "stream": False,
+        },
+    },
+    "comfyui-qwen-tts-design": {
+        "provider": "comfyui",
+        "label": "Qwen 自定义配音",
+        "agent_hint": (
+            "自建 ComfyUI · Qwen3-TTS 自定义配音。text 正文填台词；音色描述写进「音色描述」框（→ instruct，必填）。"
+            "无 speed、无括号 tags。"
+        ),
+        "caps": {
+            "ref": {"mode": "none", "formats": [], "maxBytes": 0},
+            "preset": None,
+            "design": {"field": "instruct", "preview_text": ""},
+            "speed": None,
+            "tag_groups": (),
+            "prompt_target": "assistant",
+            "optimize_text_preview": False,
+            "stream": False,
+        },
+    },
+    "comfyui-qwen-tts-clone": {
+        "provider": "comfyui",
+        "label": "Qwen 参考配音",
+        "agent_hint": (
+            "自建 ComfyUI · Qwen3-TTS 参考配音。text 正文填台词；上传一段参考音频（3 秒最佳）；"
+            "ref_text 不填、走声纹 ICL 模式。无 speed、无括号 tags。"
+        ),
+        "caps": {
+            "ref": {"mode": "required", "formats": ["wav", "mp3"],
+                    "maxBytes": 15 * 1024 * 1024, "maxRefs": 1},
+            "preset": None,
+            "design": None,
+            "speed": None,
+            "tag_groups": (),
+            "prompt_target": "assistant",
+            "optimize_text_preview": False,
+            "stream": False,
+        },
+    },
 }
 
 
@@ -531,6 +620,21 @@ PROVIDER_DEFAULT_CAPS = {
             "preset": None,
             "design": None,
             "speed": {"options": _speed_options(_WAN_SPEED_VALUES)},
+            "tag_groups": (),
+            "prompt_target": "assistant",
+            "optimize_text_preview": False,
+            "stream": False,
+        },
+    },
+    "comfyui": {
+        "provider": "comfyui",
+        "label": "",
+        "agent_hint": "自建 ComfyUI · Qwen3-TTS 未登记模型，按预置音色能力兜底；上游报错以实际返回为准。",
+        "caps": {
+            "ref": {"mode": "none", "formats": [], "maxBytes": 0},
+            "preset": {"mode": "list", "voices": list(_COMFYUI_TTS_SPEAKERS), "default": "Vivian"},
+            "design": None,
+            "speed": None,
             "tag_groups": (),
             "prompt_target": "assistant",
             "optimize_text_preview": False,

@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -62,7 +63,11 @@ import server.ark_provider as _arkprov
 import server.ms_provider as _msprov
 import server.wan_provider as _wanprov
 import server.imgen as _imgen
-import media_gc as _mgc
+try:
+    import server.comfyui_provider as _xgprov
+except ImportError:
+    import comfyui_provider as _xgprov
+from core import media_gc as _mgc
 import server.payload_media as _pm
 import server.msg_store as _msgst
 import assets_api.store as _assets_store
@@ -252,7 +257,7 @@ def _safe_name(name: str) -> str:
 def _asset_lookup_by_hash(h):
     
     try:
-        import asset_index
+        from core import asset_index
         hit = asset_index.find_by_hash(h)
         if hit:
             return hit.get("url") or hit.get("name")
@@ -828,6 +833,11 @@ def _task_stage(rec):
             return st0
         return str(rec.get("stage") or "queued")
     if rec.get("submitted_at"):
+
+
+
+        if str(rec.get("comfy_phase") or "") == "queued":
+            return "platform_queued"
         return "generating"
     st = rec.get("status")
     if st in ("completed", "failed", "cancelled"):
@@ -858,9 +868,158 @@ def _queue_depth(tid):
     return 0
 
 
+def _comfyui_ref_path(url):
+    
+    u = str(url or "").strip()
+    if not u:
+        return None
+    if u.startswith("/assets/"):
+        p = os.path.join(ASSETS_DIR, os.path.basename(u))
+        return p if os.path.exists(p) else None
+    if u.startswith("data:"):
+        head, _, b64 = u.partition(",")
+        if not head.startswith("data:image/") or ";base64" not in head:
+            return None
+        m = re.match(r"^data:image/([^;]+)", head)
+        ext = (m.group(1) if m else "png").lower()
+        ext = {"jpeg": "jpg", "svg+xml": "svg"}.get(ext, ext)
+        if ext not in IMG_EXTS:
+            ext = "png"
+        try:
+            blob = base64.b64decode(b64, validate=False)
+        except Exception:
+            return None
+        p = os.path.join(tempfile.gettempdir(),
+                         "comfyui_ref_" + uuid.uuid4().hex[:10] + "." + ext)
+        with open(p, "wb") as fh:
+            fh.write(blob)
+        return p
+    if re.match(r"^https?://", u, re.I):
+        try:
+            r = _AGNES_SESSION.get(u, stream=True, timeout=_PERSIST_TIMEOUT)
+            if r.status_code != 200:
+                return None
+            ext, _ = _infer_ext_and_mime(u, r.headers.get("Content-Type"))
+            if ext not in IMG_EXTS:
+                ext = "png"
+            p = os.path.join(tempfile.gettempdir(),
+                             "comfyui_ref_" + uuid.uuid4().hex[:10] + "." + ext)
+            with open(p, "wb") as fh:
+                for c in r.iter_content(65536):
+                    if c:
+                        fh.write(c)
+            return p
+        except Exception:
+            return None
+    return None
+
+
+def _submit_image_to_comfyui(payload, prompt_id=None, on_submitted=None, local_tid=None):
+    
+    if _is_task_canceled(local_tid):
+        return False, None, "任务已被用户取消（服务端未提交）", None
+    tmp_paths = []
+    try:
+        if not prompt_id:
+            _mark_submitted(local_tid)
+            if on_submitted:
+                try:
+                    on_submitted(None)
+                except Exception as e:
+                    print(f"[warn] on_submitted(ComfyUI 提交) 落库失败：{e}", flush=True)
+            refs = []
+            mask_name = ""
+            patch_mask = bool(payload.get("_patch_mask"))
+            srcs = ((payload.get("extra_body") or {}).get("image")
+                    or payload.get("image") or [])
+            if patch_mask and len(srcs) != 2:
+                return False, None, "局部编辑必须传两张图（原图 + 蒙版），实际收到 %d 张" % len(srcs), None
+
+
+            ref_srcs = srcs[:1] if patch_mask else srcs[:3]
+            for u in ref_srcs:
+                p = _comfyui_ref_path(u)
+                if not p:
+                    return False, None, "参考图无法读取（仅支持站内素材 / data URI / http(s) 链接）", None
+                tmp_paths.append(p)
+                try:
+                    refs.append(_xgprov.upload_image(p))
+                except Exception as e:
+                    return False, None, f"参考图上传 ComfyUI 失败：{e}", None
+            if patch_mask:
+                p = _comfyui_ref_path(srcs[1])
+                if not p:
+                    return False, None, "局部编辑蒙版无法读取（仅支持站内素材 / data URI / http(s) 链接）", None
+                tmp_paths.append(p)
+                try:
+                    mask_name = _xgprov.upload_image(p)
+                except Exception as e:
+                    return False, None, f"蒙版上传 ComfyUI 失败：{e}", None
+            wf = _xgprov.build_image_workflow(
+                prompt=payload.get("prompt") or "",
+                ratio=payload.get("ratio") or "16:9",
+                tier=payload.get("size") or "2K",
+                seed=payload.get("seed"),
+                ref_names=refs,
+                mask_name=mask_name,
+
+                pe=payload.get("pe"),
+                model=payload.get("model"),
+            )
+            try:
+                prompt_id = _xgprov.submit(wf)
+            except Exception as e:
+                return False, None, f"ComfyUI 提交失败：{e}", None
+
+            if on_submitted:
+                try:
+                    on_submitted(prompt_id)
+                except Exception as e:
+                    print(f"[warn] on_submitted(ComfyUI prompt_id) 落库失败：{e}", flush=True)
+        deadline = time.time() + 3600
+        while True:
+            if _is_task_canceled(local_tid):
+                try:
+                    _xgprov.cancel(prompt_id)
+                except Exception:
+                    pass
+                return False, None, "用户取消（已请求中断 ComfyUI）", prompt_id
+            st = _xgprov.poll_status(prompt_id, timeout=60)
+            s = str(st.get("status") or "")
+
+
+            if local_tid:
+                try:
+                    _update_task(local_tid, comfy_phase=st.get("phase") or "running")
+                except Exception:
+                    pass
+            if s == "succeeded":
+                items = _xgprov.parse_image_outputs(st.get("outputs"))
+                if not items:
+                    return False, None, "ComfyUI 已出图但未找到图片产物", prompt_id
+                urls = [_persist_generated_image(_xgprov.view_url(it), prefix="comfyui")
+                        for it in items]
+                return True, urls, None, prompt_id
+            if s == "error":
+                return False, None, st.get("error") or "ComfyUI 执行失败", prompt_id
+            if time.time() >= deadline:
+                return False, None, "[不可重试] ComfyUI 生成超时（1 小时），已停止轮询", prompt_id
+            time.sleep(3)
+    finally:
+        for p in tmp_paths:
+            try:
+                if p and os.path.basename(p).startswith("comfyui_ref_"):
+                    os.remove(p)
+            except Exception:
+                pass
+
+
 def _submit_image(payload, upstream=None, ms_task_id=None, on_submitted=None, local_tid=None):
     
     up = str(upstream or "").lower()
+    if up == "comfyui":
+
+        return _submit_image_to_comfyui(payload, ms_task_id, on_submitted, local_tid)
     if up == "ark":
         base, key, label = _arkprov.get("base_url"), _arkprov.get("api_key"), "方舟"
     elif up == "ms":
@@ -986,7 +1145,12 @@ def _submit_image(payload, upstream=None, ms_task_id=None, on_submitted=None, lo
 
 
 
-_PERSIST_MAX_BYTES = 64 * 1024 * 1024
+
+
+
+
+
+_PERSIST_MAX_BYTES = 256 * 1024 * 1024
 _PERSIST_TIMEOUT = (10, 600)
 
 
@@ -1754,7 +1918,7 @@ def _orphan_gc_worker():
     while True:
         _t.sleep(_GC_INTERVAL)
         try:
-            import orphan_gc
+            from core import orphan_gc
             res = orphan_gc.sweep_all(dry_run=False, include_null=False, verbose=False)
             fr = res.get("files") or {}
             if fr.get("count"):
@@ -1890,7 +2054,7 @@ def _purge_session_children(conn, sid, removed_tids=()):
             pass
 
     try:
-        import asset_index
+        from core import asset_index
         names = [r[0] for r in conn.execute("SELECT name FROM assets WHERE origin_session=?",
                                             (sid,))]
         if names:

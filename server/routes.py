@@ -18,6 +18,7 @@ import server.tts_provider as _ttsprov
 import server.tts_models as _ttsmodels
 import server.ark_provider as _arkprov
 import server.runninghub_provider as _rhprov
+import server.comfyui_provider as _xgprov
 import server.wan_provider as _wanprov
 from server.video_caps import (
     video_provider_models as _video_provider_models,
@@ -27,8 +28,8 @@ import server.ms_provider as _msprov
 import server.llm as _llm
 import server.agent_runs as _runst
 import server.imgen as _imgen
-import media_gc as _mgc
-import thumbs as _thumbs
+from core import media_gc as _mgc
+from core import thumbs as _thumbs
 
 import server.tts_client as _ttsclient
 import server.msg_store as _msgst
@@ -119,7 +120,7 @@ def api_upload():
 
     h = None
     try:
-        import asset_index
+        from core import asset_index
         h = asset_index.content_hash(f)
         hit = asset_index.find_by_hash(h)
         if hit and os.path.isfile(os.path.join(ASSETS_DIR, hit["name"])):
@@ -139,7 +140,7 @@ def api_upload():
     url = f"{_public_base()}/assets/{final_name}"
     try:
         if h:
-            import asset_index
+            from core import asset_index
             asset_index.remember(
                 h, final_name, f"/assets/{final_name}",
                 os.path.getsize(os.path.join(ASSETS_DIR, final_name)), ext,
@@ -468,6 +469,10 @@ def api_config():
                         hasKey=bool(_wanprov.get("api_key")),
                         fallbackReason=_wanprov.image_active_state()[1]),
 
+            "comfyui": dict(_img_prov_block("comfyui"),
+                            hasKey=bool(_xgprov.api_key()),
+                            fallbackReason="" if _xgprov.base_url() else "尚未填写 ComfyUI 服务地址"),
+
 
 
             "ttsProvider": _tts_prov,
@@ -498,6 +503,10 @@ def api_config():
 
             "ttsTagGroups": _ttsmodels.all_tag_groups(),
             "mimo": _tts_prov_block("mimo"),
+
+            "comfyuiTts": dict(_tts_prov_block("comfyui"),
+                               hasKey=bool(_xgprov.api_key()),
+                               fallbackReason="" if _xgprov.base_url() else "尚未填写 ComfyUI 服务地址"),
         },
     })
 
@@ -584,7 +593,17 @@ def _submit_video(data):
     model = str(data.get("model") or "").strip()
     if not model:
         model = (_video_provider_models()[0] or ["agnes-video-2.5-flash"])[0]
-    if _rhprov.is_video_model(model):
+
+
+
+    _video_winner = ""
+    try:
+        _video_winner = _video_provider_state().get("winner") or ""
+    except Exception:
+        pass
+    if _xgprov.is_video_model(model) and _video_winner == "comfyui":
+        _dest, _submit_fn = "comfyui", _submit_video_to_comfyui
+    elif _rhprov.is_video_model(model):
         _dest, _submit_fn = "runninghub", _submit_video_to_runninghub
     elif _arkprov.is_video_model(model):
         _dest, _submit_fn = "ark", _submit_video_to_ark
@@ -595,11 +614,14 @@ def _submit_video(data):
 
 
     _key_of = {"runninghub": lambda: _rhprov.api_key(),
+               "comfyui": lambda: _xgprov.base_url(),
                "ark": lambda: _arkprov.get("api_key"),
                "wan": lambda: _wanprov.api_key(),
                "agnes": _cfg_key}
     if not (_key_of.get(_dest) or _key_of["agnes"])():
-        return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥。"}, 500
+        _hint = ("请点击左侧「服务商设置」填入 ComfyUI 服务地址。" if _dest == "comfyui"
+                 else "请点击左侧「服务商设置」填入密钥。")
+        return {"error": "尚未配置" + ("服务地址" if _dest == "comfyui" else "访问密钥") + "。" + _hint}, 500
     _out = _submit_fn(data)
 
     if isinstance(_out, tuple) and len(_out) == 2 and _out[1] == 200:
@@ -845,6 +867,181 @@ def _rh_upload_materials(data):
     return out
 
 
+def _xg_upload_materials(data):
+    
+    import base64
+    import tempfile
+    import requests as _rq
+    out = {"images": [], "audios": [], "videos": [], "first_frame": None, "last_frame": None}
+
+    def _save_one(src, kind, hint=""):
+        if not src:
+            return None
+        s = str(src).strip()
+        path = None
+        ext = {"image": ".png", "audio": ".wav", "video": ".mp4"}.get(kind, ".bin")
+        if s.startswith("data:"):
+            try:
+                _, b64 = s.split(",", 1)
+                blob = base64.b64decode(b64)
+                fd, path = tempfile.mkstemp(suffix=ext)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(blob)
+            except Exception as e:
+                raise RuntimeError(f"解析 {hint or kind} base64 失败：{e}")
+        elif s.startswith("/api/tts/file/"):
+
+            rel = unquote(s[len("/api/tts/file/"):].split("?")[0]).replace("\\", "/").lstrip("/")
+            if not _ttsclient.is_public_rel(rel):
+                raise RuntimeError(f"音频地址不在站内白名单目录内：{s}")
+            p = _ttsclient.abs_path(rel)
+            if not p or not os.path.isfile(p) or not os.path.realpath(p).startswith(
+                    os.path.realpath(_ttsclient._STORAGE)):
+                raise RuntimeError(f"音频文件不存在：{s}")
+            path = p
+        elif s.startswith(("http://", "https://")):
+
+            p = _pm.asset_local_path(s, ASSETS_DIR, _public_base())
+            if p and os.path.isfile(p):
+                path = p
+            else:
+                try:
+                    r = _rq.get(s, timeout=(10, 600))
+                    r.raise_for_status()
+                except Exception as e:
+                    raise RuntimeError(f"下载 {hint or kind} 失败：{e}")
+                fd, path = tempfile.mkstemp(suffix=ext)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(r.content)
+        else:
+
+            p = _pm.asset_local_path(s, ASSETS_DIR, _public_base())
+            if p and os.path.isfile(p):
+                path = p
+            else:
+                cand = [s, os.path.join(_ROOT, s.lstrip("/\\"))]
+                path = next((x for x in cand if os.path.isfile(x)), None)
+        if not path or not os.path.isfile(path):
+            raise RuntimeError(f"素材不是本地可读文件：{s[:120]}（站内资产目录：{ASSETS_DIR}）")
+        return _xgprov.upload_image(path)
+
+    for u in (data.get("images") or []):
+        if u:
+            out["images"].append(_save_one(u, "image", "参考图"))
+    for a in (data.get("audios") or []):
+        if a:
+            out["audios"].append(_save_one(a, "audio", "参考音"))
+    for v in (data.get("videos") or []):
+        if v:
+            out["videos"].append(_save_one(v, "video", "参考视频"))
+    out["first_frame"] = _save_one(data.get("first_frame"), "image", "首帧")
+    out["last_frame"] = _save_one(data.get("last_frame"), "image", "尾帧")
+    return out
+
+
+def _submit_video_to_comfyui(data):
+    
+    model = str(data.get("model") or "").strip() or _xgprov.MODEL_ID
+    base = _xgprov.base_url()
+
+
+    if data.get("dryrun"):
+        try:
+            tline = _xgprov.build_timeline_data({**data, "model": model}, file_names=None)
+            wf = _xgprov.build_workflow(
+                {**data, "model": model}, tline,
+                accel=data.get("accel"), quality=_rh_quality_from(data),
+                sampler=_rh_sampler_from(data), refine=data.get("refine"),
+                face=data.get("face"), vsr=data.get("vsr"), selflift=data.get("selflift"))
+            return {"dryrun": True, "ok": True, "workflow": wf,
+                    "nodes": len(wf), "upstream": "comfyui"}, 200
+        except Exception as e:
+            return {"error": f"dry-run 构造失败：{e}"}, 400
+
+    if not base:
+        return {"error": "尚未配置 ComfyUI 服务地址。"}, 500
+
+
+    try:
+        file_names = _xg_upload_materials(data)
+    except Exception as e:
+        return {"error": f"上传参考素材到 ComfyUI 失败：{e}"}, 400
+
+    try:
+        tline = _xgprov.build_timeline_data({**data, "model": model}, file_names=file_names)
+        wf = _xgprov.build_workflow(
+            {**data, "model": model}, tline,
+            accel=data.get("accel"), quality=_rh_quality_from(data),
+            sampler=_rh_sampler_from(data), refine=data.get("refine"),
+            face=data.get("face"), vsr=data.get("vsr"), selflift=data.get("selflift"))
+    except Exception as e:
+        return {"error": f"构造 ComfyUI 工作流失败：{e}"}, 400
+
+
+    try:
+        prompt_id = _xgprov.submit(wf)
+    except Exception as e:
+        return {"error": str(e)}, 502
+
+    rid = uuid.uuid4().hex[:12]
+    _smp = _rh_sampler_from(data)
+    record = {
+        "id": rid,
+        "video_id": prompt_id,
+        "upstream": "comfyui",
+        "sessionId": data.get("sessionId"),
+        "origin_view": data.get("origin_view"),
+        "model": model,
+        "mode": data.get("mode", "text"),
+        "prompt": str(data.get("prompt") or ""),
+        "params": dict({
+            "seconds": data.get("seconds"),
+            "aspect_ratio": data.get("aspect_ratio"),
+            "size": data.get("size"),
+            "seed": _smp.get("seed") if _smp.get("seed") is not None else data.get("seed"),
+            "accel": data.get("accel"),
+            "quality_tier": data.get("quality_tier"),
+            "vsr": data.get("vsr"),
+            "refine": data.get("refine"),
+            "face": data.get("face"),
+            "selflift": data.get("selflift"),
+            "sampler": _smp,
+        }, **_video_ref_media(data)),
+        "assets": data.get("assets") or [],
+        "created_at": time.time(),
+        "video_url": None,
+        "status": "processing",
+    }
+    rows = _load_history()
+    rows.insert(0, record)
+    _save_history(rows)
+    return {"video_id": prompt_id, "rid": rid, "raw": {"prompt_id": prompt_id},
+            "upstream": "comfyui"}, 200
+
+
+def _comfyui_video_status(prompt_id, model_name=""):
+    
+    st = _xgprov.poll_status(prompt_id)
+    if st.get("status") == "error":
+        return jsonify({"status": "failed", "video_url": None,
+                        "error": st.get("error") or "ComfyUI 执行失败",
+                        "message": st.get("error") or "ComfyUI 执行失败"}), 200
+    if st.get("status") == "succeeded":
+        items = _xgprov.parse_outputs(prompt_id, st.get("outputs"))
+        if not items:
+            return jsonify({"status": "failed", "video_url": None,
+                            "error": "ComfyUI 任务完成但未找到成片文件。"}), 200
+        main = items[0]
+        url = _xgprov.view_url(main)
+        url = _finalize_video_result(prompt_id, url, model_name or _xgprov.MODEL_ID,
+                                     prefix="comfyui")
+        return jsonify({"status": "completed", "video_url": url, "cost": None}), 200
+
+
+    return jsonify({"status": "processing", "video_url": None,
+                    "phase": st.get("phase") or "running"}), 200
+
+
 def _submit_video_to_runninghub(data):
     
 
@@ -910,7 +1107,7 @@ def _submit_video_to_runninghub(data):
         payload = dict(payload, nodeInfoList=_keep)
 
     if isinstance(body, dict) and str(body.get("code")) == "803":
-        return {"error": f"RunningHub 参数不匹配（803）：{str(body.get('msg'))[:200]}"}, 400
+        return {"error": f"生成服务参数不匹配（803）：{str(body.get('msg'))[:200]}"}, 400
 
     _d = body.get("data") if isinstance(body.get("data"), dict) else body
     task_id = (_d.get("taskId") or _d.get("task_id") or _d.get("id")
@@ -924,7 +1121,7 @@ def _submit_video_to_runninghub(data):
     if not task_id:
         _m = str(body.get("msg") or "") if isinstance(body, dict) else ""
         _extra = f"；上游：{_m[:160]}" if _m else ""
-        return {"error": f"RunningHub 响应里没有任务 ID（已收到：{str(body)[:200]}）{_extra}"}, 502
+        return {"error": f"生成服务响应里没有任务 ID（已收到：{str(body)[:200]}）{_extra}"}, 502
 
     rid = uuid.uuid4().hex[:12]
     record = {
@@ -1024,9 +1221,9 @@ def _rh_video_status(task_id, model_name=""):
 
 
         if "APIKEY_TASK_STATUS_ERROR" in str(_r):
-            _r = ("RunningHub 拒绝本次任务：API Key 状态/权限异常。请检查："
+            _r = ("生成服务拒绝本次任务：API Key 状态/权限异常。请检查："
                   "① 该 Key 是否为消费级-会员且会员在有效期内（官方要求基础版及以上）；"
-                  "② 运行档位是否超出权益——先切到 Default（24G）再试；"
+                  "② 旧任务若带历史档位参数，先改用默认档再试；"
                   "③ 若是企业级 Key，确认该工作流是否允许共享实例。"
                   f"（上游原文：{_r}）")
         return jsonify({"status": "failed", "video_url": None,
@@ -1089,6 +1286,57 @@ def runninghub_provider_cfg():
     return jsonify(**_runninghub_cfg_payload())
 
 
+def _comfyui_cfg_payload():
+    return {
+        "enabled": True,
+        "video_enabled": _xgprov.video_enabled(),
+        "image_enabled": _xgprov.image_enabled(),
+        "base_url": _xgprov.base_url(),
+        "hasKey": bool(_xgprov.api_key()),
+        "models": _xgprov.video_models(),
+        "limits": {m: _xgprov.limits(m) for m in _xgprov.video_models()},
+        "video_provider": _video_provider_state(),
+        "image_provider": _img_provider_state(),
+        "note": "自建 ComfyUI（任何跑 ComfyUI 的机器皆可）：填 HTTP 地址如 http://127.0.0.1:8188；"
+                "两个勾选框各自独立、各自与本类其它家互斥：视频=H3 导演台、生图=Qwen 一体节点",
+    }
+
+
+@app.route("/api/comfyui/provider", methods=["GET", "POST"])
+def comfyui_provider_cfg():
+    
+    if request.method == "POST":
+        patch = request.get_json(silent=True) or {}
+        try:
+            _xgprov.save(patch)
+        except Exception as e:
+            return jsonify(error=f"保存失败：{e}"), 500
+
+        if patch.get("video_enabled"):
+            try:
+                _video_apply_exclusive("comfyui")
+            except Exception as e:
+                return jsonify(error=f"设为视频服务商失败：{e}"), 500
+        if patch.get("image_enabled"):
+            try:
+                _img_apply_exclusive("comfyui")
+            except Exception as e:
+                return jsonify(error=f"设为生图服务商失败：{e}"), 500
+        return jsonify(ok=True, **_comfyui_cfg_payload())
+    return jsonify(**_comfyui_cfg_payload())
+
+
+@app.route("/api/comfyui/provider/test", methods=["POST"])
+def comfyui_provider_test():
+    
+    body = request.get_json(silent=True) or {}
+    url = str(body.get("base_url") or _xgprov.base_url()).strip()
+    if not url:
+        return jsonify(ok=False, error="请先填写 ComfyUI 服务地址"), 400
+    ok, msg, extra = _xgprov.test_connection(url)
+    return jsonify(ok=ok, error="" if ok else msg, **extra), 200
+
+
 @app.route("/api/runninghub/provider/test", methods=["POST"])
 def runninghub_provider_test():
     
@@ -1128,6 +1376,28 @@ def runninghub_cancel():
     if not tid:
         return jsonify(ok=False, error="缺少 task_id"), 400
     ok, err = _rhprov.cancel(tid)
+    if not ok:
+        return jsonify(ok=False, error=err), 502
+    return jsonify(ok=True)
+
+
+@app.route("/api/video/cancel", methods=["POST"])
+def video_cancel():
+    
+    data = request.get_json(silent=True) or {}
+    tid = str(data.get("task_id") or "").strip()
+    if not tid:
+        return jsonify(ok=False, error="缺少 task_id"), 400
+    rec = _find_history_by_video_id(tid) or {}
+    up = rec.get("upstream") or ""
+    model = str(rec.get("model") or "")
+    if up == "comfyui" or (not up and _xgprov.is_video_model(model)
+                            and _video_provider_state().get("winner") == "comfyui"):
+        ok, err = _xgprov.cancel(tid)
+    elif up == "runninghub" or _rhprov.is_video_model(model):
+        ok, err = _rhprov.cancel(tid)
+    else:
+        return jsonify(ok=False, error="该视频上游没有远端取消接口"), 400
     if not ok:
         return jsonify(ok=False, error=err), 502
     return jsonify(ok=True)
@@ -1407,12 +1677,13 @@ def _image_pixel_size(url):
 _IMG_SUBMIT_DEDUP = {}
 _IMG_DEDUP_LOCK = _threading.Lock()
 _IMG_DEDUP_WINDOW = 8.0
-def _img_fingerprint(model, prompt, images, size, ratio, seed, session_id, upstream, lora=None):
+def _img_fingerprint(model, prompt, images, size, ratio, seed, session_id, upstream, lora=None, pe=None):
     import hashlib as _hl
 
 
+
     parts = [str(model), str(prompt), str(tuple(images or [])), str(size),
-             str(ratio), str(seed), str(session_id), str(upstream), str(lora)]
+             str(ratio), str(seed), str(session_id), str(upstream), str(lora), str(pe)]
     return _hl.md5("|".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -1424,13 +1695,18 @@ def _submit_image_task(data):
     use_ark = (_prov == "ark")
     use_ms = (_prov == "ms")
     use_wan = (_prov == "wan")
+    use_comfyui = (_prov == "comfyui")
+
 
 
     _key_of = {"ark": lambda: _arkprov.get("api_key"),
                "ms": lambda: _msprov.get("api_key"),
                "wan": lambda: _wanprov.get("api_key"),
-               "agnes": lambda: _cfg_key()}
+               "agnes": lambda: _cfg_key(),
+               "comfyui": lambda: _xgprov.base_url()}
     if not (_key_of.get(_prov) or _key_of["agnes"])():
+        if use_comfyui:
+            return {"error": "尚未配置 ComfyUI 服务地址。请到「服务商设置 → ComfyUI」填写 Base URL。"}, 500
         return {"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"}, 500
 
 
@@ -1475,9 +1751,16 @@ def _submit_image_task(data):
 
 
         size = _imgen.resolve_tier(size, _wanprov.image_model_limits(model))
+    elif use_comfyui:
+
+        size = _imgen.resolve_tier(size, _xgprov.image_limits(model))
     elif size not in _imgen.AGNES_TIERS:
         size = "1K"
     ratio = (data.get("ratio") or data.get("aspect_ratio") or "").strip()
+
+
+    if use_comfyui and ratio and ratio not in _xgprov.IMG_RATIOS:
+        ratio = "16:9"
     images = _ref_imgs
 
 
@@ -1489,6 +1772,13 @@ def _submit_image_task(data):
             return {"error": f"当前模型「{model}」最多支持 {_ref_cap} 张参考图，本次传了 "
                              f"{len(images)} 张。请减少参考图，或改用支持更多张的 "
                              f"qwen-image-2.1 系列模型。"}, 400
+    if use_comfyui and images:
+
+
+        _c_ref_cap = (_xgprov.image_limits(model) or {}).get("max_ref_images")
+        if _c_ref_cap and len(images) > _c_ref_cap:
+            return {"error": f"Qwen 图片一体节点最多支持 {_c_ref_cap} 张参考图，"
+                             f"本次传了 {len(images)} 张。请减少参考图后重试。"}, 400
 
 
 
@@ -1552,6 +1842,12 @@ def _submit_image_task(data):
 
 
     payload = {"model": model, "prompt": prompt}
+    if use_comfyui and data.get("_patch_mask"):
+
+
+
+        payload["prompt"] = str(data.get("_user_prompt") or prompt).strip()
+        payload["_patch_mask"] = True
     if src_size:
         payload["src_size"] = src_size
 
@@ -1559,7 +1855,7 @@ def _submit_image_task(data):
 
 
 
-    if src_size and not (use_ark or use_ms or use_wan):
+    if src_size and not (use_ark or use_ms or use_wan or use_comfyui):
         payload["size"] = _imgen.solve_size(size, ratio, "tier_string", None,
                                             src_px=_imgen.parse_src_size(src_size),
                                             allowed_tiers=_imgen.AGNES_TIERS)
@@ -1567,7 +1863,8 @@ def _submit_image_task(data):
         payload["size"] = size
     if ratio:
 
-        _r = ratio if (use_ark or use_ms or use_wan) else _agnes_ratio(ratio)
+
+        _r = ratio if (use_ark or use_ms or use_wan or use_comfyui) else _agnes_ratio(ratio)
         if _r:
             payload["ratio"] = _r
     if data.get("seed") not in (None, ""):
@@ -1583,6 +1880,13 @@ def _submit_image_task(data):
 
     if use_ms and data.get("lora") is not None:
         payload["lora"] = bool(data.get("lora"))
+
+
+    if use_comfyui:
+        _pe = str(data.get("pe") or "").strip()
+        payload["pe"] = "开" if _pe in ("开", "on", "true", "1") else "关"
+
+
     extra = {"response_format": "url"}
     if images:
 
@@ -1613,6 +1917,10 @@ def _submit_image_task(data):
 
         payload = _wanprov.to_wan_image_payload(payload)
         upstream = "wan"
+    elif use_comfyui:
+
+
+        upstream = "comfyui"
 
 
 
@@ -1647,13 +1955,20 @@ def _submit_image_task(data):
     _sent_loras = (payload or {}).get("loras") if isinstance(payload, dict) else None
     if _sent_loras:
         _user_params["loras"] = _sent_loras
+
+
+    if use_comfyui and payload.get("pe"):
+        _user_params["pe"] = payload["pe"]
     _user_params = {k: v for k, v in _user_params.items() if v not in (None, "", [])}
 
 
 
     _fp = _img_fingerprint(model, prompt, images, size, ratio,
                            data.get("seed"), data.get("sessionId"), upstream,
-                           data.get("lora"))
+
+                           data.get("lora"),
+
+                           payload.get("pe"))
     with _IMG_DEDUP_LOCK:
         _now = time.time()
         _dup = _IMG_SUBMIT_DEDUP.get(_fp)
@@ -2551,19 +2866,29 @@ _IMG_PROV_SRC = {
             "caps": _wanprov.image_model_limits},
     "agnes": {"models": lambda: (_provider.get("image_models") or ["agnes-image-2.1-flash", "agnes-image-2.5-flash"]),
               "limits": lambda: {}, "caps": None},
+
+
+    "comfyui": {"models": _xgprov.image_models, "limits": _xgprov.image_model_limits_map,
+                "caps": _xgprov.image_limits},
 }
 
 _IMG_ENABLED_SRC = {"ark": lambda: bool(_arkprov.get("enabled")),
                     "ms": lambda: bool(_msprov.get("enabled")),
-                    "wan": lambda: bool(_wanprov.get("enabled"))}
+                    "wan": lambda: bool(_wanprov.get("enabled")),
+                    "comfyui": lambda: bool(_xgprov.image_enabled())}
+
 
 _IMG_READY_SRC = {"ark": lambda: bool(_arkprov.get("api_key")),
                   "ms": lambda: bool(_msprov.get("api_key")),
                   "wan": lambda: bool(_wanprov.get("api_key")),
-                  "agnes": lambda: bool(_cfg_key())}
+                  "agnes": lambda: bool(_cfg_key()),
+                  "comfyui": lambda: bool(_xgprov.base_url())}
 
 
-_IMG_SAVE_MODS = (("ark", _arkprov), ("ms", _msprov), ("wan", _wanprov))
+
+
+_IMG_SAVE_MODS = (("ark", _arkprov), ("ms", _msprov), ("wan", _wanprov),
+                  ("comfyui", _xgprov, "image_enabled"))
 
 _IMG_EXCLUSIVE_DONE = {"done": False}
 
@@ -2607,9 +2932,12 @@ def _img_apply_exclusive(chosen):
     if key not in _imgen.IMAGE_PROVIDER_ORDER:
         raise ValueError("未知的生图服务商：%r" % chosen)
     _provider.set_choice("image", key)
-    for k, mod in _IMG_SAVE_MODS:
+    for entry in _IMG_SAVE_MODS:
+        k, mod = entry[0], entry[1]
+        field = entry[2] if len(entry) > 2 else "enabled"
         if k in _imgen.IMAGE_PROVIDER_HOSTS:
-            mod.save({"enabled": key == k})
+
+            mod.save({field: key == k})
     return key
 
 
@@ -2625,10 +2953,11 @@ def _video_apply_exclusive(chosen):
     key = str(chosen or "").strip().lower()
 
 
-    if key not in ("agnes", "ark", "wan"):
+    if key not in ("agnes", "ark", "wan", "comfyui"):
         raise ValueError("未知的视频服务商：%r" % chosen)
     _provider.set_choice("video", key)
     _rhprov.save({"video_enabled": False})
+    _xgprov.save({"video_enabled": key == "comfyui"})
     _arkprov.save({"video_enabled": key == "ark"})
     _wanprov.save({"video_enabled": key == "wan"})
     return key
@@ -2649,10 +2978,12 @@ def _video_apply_exclusive(chosen):
 
 
 _TTS_ENABLED_SRC = {"mimo": lambda: bool(_ttsprov.get("enabled", "mimo")),
-                    "wan": lambda: bool(_ttsprov.get("enabled", "wan"))}
+                    "wan": lambda: bool(_ttsprov.get("enabled", "wan")),
+                    "comfyui": lambda: bool(_ttsprov.get("enabled", "comfyui"))}
 _TTS_READY_SRC = {"mimo": lambda: _ttsprov.ready("mimo"),
-                  "wan": lambda: _ttsprov.ready("wan")}
-_TTS_SAVE_MODS = (("mimo", _ttsprov), ("wan", _ttsprov))
+                  "wan": lambda: _ttsprov.ready("wan"),
+                  "comfyui": lambda: _ttsprov.ready("comfyui")}
+_TTS_SAVE_MODS = (("mimo", _ttsprov), ("wan", _ttsprov), ("comfyui", _ttsprov))
 
 _TTS_EXCLUSIVE_DONE = {"done": False}
 
@@ -2718,6 +3049,15 @@ def _img_sizes_for_agent():
         out = _imgen.reachable_tiers("ms", _msprov.model_limits_map())
 
         return [t for t in _IMG_TIERS_ALL if t in out] or ["1K"]
+    if prov == "comfyui":
+
+
+        out = []
+        for c in _xgprov.image_model_limits_map().values():
+            for t in (c.get("tiers") or []):
+                if t not in out:
+                    out.append(t)
+        return out or list(_IMG_TIERS_ALL)
     return list(_IMG_TIERS_ALL)
 
 
@@ -2746,6 +3086,9 @@ def _img_sizes_for_model(model):
     if prov == "ms":
         out = _imgen.reachable_tiers("ms", {model: caps})
         return [t for t in _IMG_TIERS_ALL if t in out] or ["1K"]
+    if prov == "comfyui":
+
+        return list(caps.get("tiers") or []) or list(_IMG_TIERS_ALL)
     return list(_IMG_TIERS_ALL)
 
 
@@ -2843,6 +3186,24 @@ def _agent_capability_manifest():
     _tmodel = _tmodels[0] if _tmodels else ""
     _ahint = _ttsmodels.agent_hint_for(_tmodel, _tp)
 
+
+
+    _amode_lines = []
+    for _m in _tmodels:
+        _c = (_ttsmodels.caps_for(_m, _tp) or {})
+        if _c.get("design"):
+            _amt = "音色描述写 voice_desc（→%s，决定音色）" % (
+                (_c["design"] or {}).get("field") or "design")
+        elif (_c.get("preset") or {}).get("mode") == "list":
+            _amt = "从 preset_voice 挑预置音色"
+        elif (_c.get("ref") or {}).get("mode"):
+            _amt = "用参考音频复刻音色"
+        else:
+            _amt = "音色随模型默认，不要填 voice_desc"
+        _amode_lines.append("%s=%s" % (_m, _amt))
+    if len(_amode_lines) > 1:
+        _ahint += "；本家模型音色口径：" + "；".join(_amode_lines)
+
     return ("【本轮生效的生成能力】\n"
             "· 图像：%s / %s —— %s\n"
             "· 视频：%s / %s —— %s\n"
@@ -2902,6 +3263,26 @@ def _agent_tools():
                 aprops["model"]["enum"] = _tmodels
                 if _t0:
                     aprops["model"]["description"] = "音频模型 id，可选值见 enum，缺省当前生效模型"
+
+
+
+
+
+            _design_models = [m for m in _tmodels
+                              if ((_ttsmodels.caps_for(m, _tprov) or {}).get("design"))]
+
+            _voice_props = aprops
+            if "voice_desc" not in _voice_props:
+                _items0 = ((aprops.get("audios") or {}).get("items")) or {}
+                _voice_props = ((_items0.get("properties")) or {}) or _voice_props
+            if isinstance(_voice_props.get("voice_desc"), dict):
+                if _design_models:
+                    _vd = ("音色描述文字（年龄/性别/质感等）。本家支持文字造音色的模型：%s。"
+                           "要自定义音色就填这里并选对应 model；不指定 model 时系统会按此描述自动选。"
+                           % "、".join(_design_models))
+                else:
+                    _vd = "音色描述。当前音频服务商不支持该参数（音色由 text 括号写法或预置音色决定），不要填。"
+                _voice_props["voice_desc"]["description"] = _vd
             _preset = (_tcaps.get("preset") or {})
             if _preset.get("mode") == "list" and isinstance(aprops.get("preset_voice"), dict):
                 _pvs = [v.get("id") for v in (_preset.get("voices") or []) if v.get("id")]
@@ -2944,7 +3325,7 @@ def _agent_tools():
         tools.append(_ma)
 
 
-    if _video_provider_state().get("winner") != "runninghub":
+    if _video_provider_state().get("winner") not in ("comfyui", "runninghub"):
         tools = [t for t in tools
                  if (t.get("function") or {}).get("name") != "optimize_h3_prompt"]
 
@@ -2960,6 +3341,22 @@ def _agent_tools():
                     "description": ("本回合已提交过本工具时必填：一句话说明这次为什么重做"
                                     "（例如：补 3 张失败的素材）。本回合首次调用不要填。"),
                 }
+
+
+
+
+
+
+    def _drop_empty_enum(o):
+        if isinstance(o, dict):
+            if o.get("enum") == []:
+                del o["enum"]
+            for _v in list(o.values()):
+                _drop_empty_enum(_v)
+        elif isinstance(o, list):
+            for _v in o:
+                _drop_empty_enum(_v)
+    _drop_empty_enum(tools)
     return tools
 
 
@@ -3163,7 +3560,7 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "optimize_h3_prompt",
-            "description": "（仅当当前视频模型是 MiniMax H3 / RunningHub 时调用）把用户的需求提示词优化为 H3 官方「六段全参考」格式。"
+            "description": "（仅当当前视频模型是 MiniMax H3 时调用）把用户的需求提示词优化为 H3 官方「六段全参考」格式。"
                            "在调用 generate_video 之前必须先调用本工具：把用户原始需求（可含 <Picture N>/<Audio N>/<Video N> 编号）传进 prompt，"
                            "本工具返回优化后的六段提示词。**返回结果会自动用于随后的 generate_video**（无需你再手工回填）；"
                            "六段全文由结果卡片直接展示给用户——调用后正文只做简短确认（如「已按 H3 格式优化，可以开始生成」），"
@@ -3618,6 +4015,16 @@ def _lv_generate_assets(assets, on_progress=None, on_item=None, session_id=None,
         elif _prov == "ms":
             _payload = _msprov.to_ms_payload(_payload)
             _upstream = "ms"
+        elif _prov == "wan":
+
+            _payload = _wanprov.to_wan_image_payload(_payload)
+            _upstream = "wan"
+        elif _prov == "comfyui":
+
+
+
+
+            _upstream = "comfyui"
         print(f"[lv-assets] #{_i} 译码完成 upstream={_upstream} model={(_payload or {}).get('model')} "
               f"size={(_payload or {}).get('size')} keys={sorted((_payload or {}).keys())}", flush=True)
         try:
@@ -3953,8 +4360,10 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
         _ref_list = _ref_many if _ref_many else ([_ref_raw] if _ref_raw else [])
 
 
+
         if not _mid and _vdesc:
-            _mid = next((m for m in _models if str(m).endswith("voicedesign")), _mid)
+            _mid = next((m for m in _models
+                         if ((_ttsmodels.caps_for(m, _prov) or {}).get("design"))), _mid)
         try:
             _tmid = _mid or (_models[0] if _models else "")
             _tcaps = (_ttsmodels.caps_for(_tmid, _prov) if _tmid else {}) or {}
@@ -3970,8 +4379,8 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
                            "error": "该模型需要一种音色来源：voice_id、reference_audio / reference_audios、"
                                     "preset_voice 或 voice_desc 四者之一"})
             continue
-        if _tmid.endswith("voicedesign") and not _vdesc:
-            failed.append({"label": _label, "error": "自定义配音（voicedesign）必须给 voice_desc"})
+        if (_tcaps.get("design") and not _vdesc):
+            failed.append({"label": _label, "error": "自定义配音模型必须给 voice_desc"})
             continue
         _max_refs = int(((_tcaps.get("ref") or {}).get("maxRefs")) or 0)
         if _max_refs > 0 and len(_ref_list) > _max_refs:
@@ -4274,6 +4683,17 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
 
 
 
+        if not _mid and _vdesc:
+            try:
+                _tp0 = _tts_provider_now()
+                _mid = next((m for m in (_ttsprov.models(_tp0) or [])
+                             if ((_ttsmodels.caps_for(m, _tp0) or {}).get("design"))), _mid)
+            except Exception:
+                pass
+
+
+
+
         _ref_raw = str(args.get("reference_audio") or "").strip()
         _ref_many = args.get("reference_audios") or []
         if not isinstance(_ref_many, list):
@@ -4298,9 +4718,11 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
                     "error": "该模型需要一种音色来源：voice_id（音色库音色）、"
                              "reference_audio / reference_audios（用户上传音频的站内 URL）、"
                              "preset_voice（官方预置音色）或 voice_desc（音色描述）四者之一。"}, False
-        if _mid.endswith("voicedesign") and not _vdesc:
+
+
+        if (_tcaps.get("design") and not _vdesc):
             return {"kind": "error",
-                    "error": "自定义配音（voicedesign）必须给 voice_desc（如「低沉的老年男声，语速偏慢」）。"}, False
+                    "error": "自定义配音模型必须给 voice_desc（如「低沉的老年男声，语速偏慢」）。"}, False
         _max_refs = int(((_tcaps.get("ref") or {}).get("maxRefs")) or 0)
         if _max_refs > 0 and len(_ref_list) > _max_refs:
             return {"kind": "error",
@@ -5952,7 +6374,13 @@ def api_agent_run_cancel(run_id):
         if not _vid:
             continue
         try:
-            if _rhprov.is_video_model(_m):
+            if _xgprov.is_video_model(_m) and (_v.get("upstream") == "comfyui"
+                                               or (_rhprov.is_video_model(_m)
+                                                   and _video_provider_state().get("winner") == "comfyui")):
+                _ok, _err = _xgprov.cancel(_vid)
+                _remote.append({"video_id": _vid, "upstream": "comfyui",
+                                "ok": bool(_ok), "error": None if _ok else _err})
+            elif _rhprov.is_video_model(_m):
                 _ok, _err = _rhprov.cancel(_vid)
                 _remote.append({"video_id": _vid, "upstream": "runninghub",
                                 "ok": bool(_ok), "error": None if _ok else _err})
@@ -6644,6 +7072,13 @@ def api_status():
         return _ark_video_status(video_id, model_name)
 
 
+
+    if ((_find_history_by_video_id(video_id) or {}).get("upstream") == "comfyui"
+            or (_xgprov.is_video_model(model_name)
+                and _video_provider_state().get("winner") == "comfyui")):
+        return _comfyui_video_status(video_id, model_name)
+
+
     if _rhprov.is_video_model(model_name) or str(video_id).startswith("rh-"):
         return _rh_video_status(video_id, model_name)
 
@@ -6944,7 +7379,7 @@ def api_media_purge():
 def api_media_gc_scan():
     
     try:
-        import orphan_gc
+        from core import orphan_gc
         rep = orphan_gc.scan(include_null=str(request.args.get("include_null") or "")
                              in ("1", "true", "yes"))
     except Exception as e:
@@ -6958,7 +7393,7 @@ def api_media_gc():
     data = request.get_json(silent=True) or {}
     include_null = bool(data.get("include_null"))
     try:
-        import orphan_gc
+        from core import orphan_gc
         res = orphan_gc.sweep_all(dry_run=False, include_null=include_null)
     except Exception as e:
         return jsonify({"ok": False, "error": "孤儿治理失败：%s" % e}), 500
@@ -7359,7 +7794,7 @@ import shutil as _shutil
 import tempfile as _tempfile
 import json as _json
 import array as _array
-import media_tools as _mt
+from core import media_tools as _mt
 
 
 def _tl_kind_of(path):
@@ -8012,6 +8447,7 @@ def api_ark_provider_save():
     if data.get("video_enabled"):
         _provider.set_choice("video", "ark")
         _rhprov.save({"video_enabled": False})
+        _xgprov.save({"video_enabled": False})
         _wanprov.save({"video_enabled": False})
         snap = _arkprov.config_snapshot(masked=True)
     return jsonify({"ok": True, "config": snap})
@@ -8053,6 +8489,7 @@ def api_wan_provider_save():
     if data.get("video_enabled"):
         _provider.set_choice("video", "wan")
         _rhprov.save({"video_enabled": False})
+        _xgprov.save({"video_enabled": False})
         _arkprov.save({"video_enabled": False})
         snap = _wanprov.config_snapshot(masked=True)
     if data.get("enabled"):
@@ -8296,7 +8733,11 @@ def api_tts_generate():
     _st = _tts_provider_state()
     _prov = _st["winner"]
 
-    if not _ttsprov.get("api_key", _prov):
+
+    if _prov == "comfyui":
+        if not _ttsprov.get("base_url", _prov):
+            return jsonify({"error": "尚未配置 ComfyUI 服务地址。请点击左侧「服务商设置 → ComfyUI」填入地址。"}), 500
+    elif not _ttsprov.get("api_key", _prov):
         return jsonify({"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"}), 500
     _allowed = _ttsprov.models(_prov)
     if model_id and _allowed and model_id not in _allowed:
@@ -8452,7 +8893,13 @@ def api_tts_generate():
                                     preset_voice=preset_voice,
 
 
-                                    origin_view=_clean_origin_view(data) or "")
+                                    origin_view=_clean_origin_view(data) or "",
+
+
+                                    sample_rate=(data.get("sample_rate") or "").strip(),
+
+
+                                    language=(data.get("language") or "").strip())
 
         _ttsclient.start_job(job["id"], count=count, optimize_text_preview=opt_val,
                              caps={"caps": _caps_mid, "param_cap": _ttsmodels.param_cap_map()})

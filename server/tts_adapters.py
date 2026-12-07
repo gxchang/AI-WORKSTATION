@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import time
 
-import media_tools as _mt
+from core import media_tools as _mt
 
 
 _MIMO_REF_FORMATS = ("mp3", "wav")

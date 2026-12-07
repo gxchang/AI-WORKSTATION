@@ -34,7 +34,10 @@ BASE_PROVIDER = _tmodels.TTS_BASE_PROVIDER
 
 
 
-_META_PREFIX_BY_PROVIDER = {"openrouter": "tts:", "mimo": "tts:mimo:", "wan": "tts:wan:"}
+_META_PREFIX_BY_PROVIDER = {"openrouter": "tts:", "mimo": "tts:mimo:", "wan": "tts:wan:",
+
+
+                            "comfyui": "tts:comfyui:"}
 
 
 DEFAULTS = {
@@ -58,6 +61,13 @@ DEFAULTS = {
 
         "model": "qwen-audio-3.1-tts-next",
     },
+    "comfyui": {
+
+        "base_url": "",
+
+
+        "model": "comfyui-qwen-tts-voice, comfyui-qwen-tts-clone, comfyui-qwen-tts-design",
+    },
 }
 
 
@@ -74,6 +84,10 @@ _ENV_KEYS = {
             "base_url": "WAN_TTS_BASE_URL",
             "api_key": "WAN_API_KEY",
             "model": "WAN_TTS_MODELS"},
+    "comfyui": {"enabled": "COMFYUI_TTS_ENABLED",
+                "base_url": "",
+                "api_key": "",
+                "model": "COMFYUI_TTS_MODELS"},
 }
 
 
@@ -84,6 +98,15 @@ def _wan_provider():
     except ImportError:
         import wan_provider
     return wan_provider
+
+
+def _comfyui_provider():
+    
+    try:
+        from . import comfyui_provider
+    except ImportError:
+        import comfyui_provider
+    return comfyui_provider
 
 
 WRITABLE_KEYS = ("enabled", "base_url", "api_key", "model")
@@ -231,6 +254,9 @@ def get(key, provider=BASE_PROVIDER):
         if p == "wan":
 
             return _wan_provider().audio_enabled()
+        if p == "comfyui":
+
+            return _truthy(_comfyui_provider().get("audio_enabled"))
         v = _meta_get(p, "enabled", "")
         if v != "":
             return _truthy(v)
@@ -241,6 +267,8 @@ def get(key, provider=BASE_PROVIDER):
 
         if p == "wan":
             return _wan_provider().api_key()
+        if p == "comfyui":
+            return ""
 
         v = _meta_get(p, "api_key", "")
         if v:
@@ -257,6 +285,12 @@ def get(key, provider=BASE_PROVIDER):
             return (_wan_provider().endpoint()
                     or os.environ.get(env["base_url"])
                     or DEFAULTS[p]["base_url"]).rstrip("/")
+        if p == "comfyui":
+
+            v = _meta_get(p, "base_url", "")
+            if v:
+                return _norm_url(v)
+            return _comfyui_provider().base_url()
         v = _meta_get(p, "base_url", "")
         if v:
             return _norm_url(v)
@@ -289,6 +323,9 @@ def default_model(provider=BASE_PROVIDER):
 def ready(provider):
     
     p = pname(provider)
+    if p == "comfyui":
+
+        return bool(get("base_url", p))
     return bool(get("api_key", p))
 
 
@@ -307,6 +344,10 @@ def active_state(provider):
     p = pname(provider)
     if p != _choice_tts():
         return False, ""
+    if p == "comfyui":
+        if not bool(get("base_url", p)):
+            return True, "尚未配置 ComfyUI 服务地址。请在「服务商设置 → ComfyUI」填入地址。"
+        return True, ""
     if not bool(get("api_key", p)):
         return True, "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"
     return True, ""
@@ -385,6 +426,9 @@ def save(patch, provider=BASE_PROVIDER, keep_old_key=True):
             raise ValueError("基座服务商没有开关（它恒可用，切换到别家即让它让位）")
         if p == "wan":
             _wan_provider().save({"audio_enabled": bool(_truthy(patch["enabled"]))})
+        elif p == "comfyui":
+
+            _comfyui_provider().save({"audio_enabled": bool(_truthy(patch["enabled"]))})
         else:
             _meta_set(p, "enabled", "1" if _truthy(patch["enabled"]) else "0")
     if "base_url" in patch:
@@ -427,6 +471,23 @@ def test_connection(provider=BASE_PROVIDER, base_url=None, api_key=None, model=N
     out = {"ok": False, "verdict": "unreachable", "detail": "", "latency_ms": 0,
            "tested_at": time.time(), "base_url": base,
            "provider": p, "model": mdl}
+
+    if p == "comfyui":
+
+
+        try:
+            import urllib.request as _uq
+            with _uq.urlopen((base.rstrip("/") + "/object_info/AigcStudioAudioGenius"),
+                             timeout=15) as _r:
+                _body = _r.read().decode("utf-8", "replace")
+            ok = _r.status == 200 and "AigcStudioAudioGenius" in _body
+        except Exception as _e:
+            ok = False
+            out["detail"] = "ComfyUI 连接失败：%s" % _e
+        out.update(ok=ok, verdict="connected" if ok else "unreachable",
+                   latency_ms=int((time.time() - t0) * 1000),
+                   detail=("已连通，且检测到音频一体节点。" if ok else out["detail"]))
+        return out
 
     if not key:
         out.update(ok=False, verdict="no_key",

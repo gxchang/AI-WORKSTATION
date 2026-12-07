@@ -41,6 +41,10 @@ class SegmentSubmitter:
         
         raise NotImplementedError
 
+    def accepted_state(self, video_id):
+        
+        return "running", False
+
 
     supports_remote_cancel = False
 
@@ -76,24 +80,24 @@ class AgnesSubmitter(SegmentSubmitter):
                                  should_stop=should_stop)
 
 
-class RhSubmitter(SegmentSubmitter):
+class H3SubmitterBase(SegmentSubmitter):
     
 
-    label = "RunningHub"
     supports_native_multi_segment = True
     max_segments_per_task = None
-
-    supports_remote_cancel = True
 
     def __init__(self, model):
         super().__init__(model)
 
-
         self.last_cost = None
 
-    def submit(self, req, attempt=0):
-        import server.routes as _routes
-        data = {
+
+    _submit_fn_name = ""
+    _timeline_module = ""
+
+    def _seg_data(self, req):
+        
+        return {
             "model": self.model,
             "mode": req.get("mode") or ("reference" if (req.get("images") or req.get("audios")) else "text"),
             "prompt": req.get("prompt") or "",
@@ -106,76 +110,28 @@ class RhSubmitter(SegmentSubmitter):
 
 
 
-
             "instance": req.get("instance"),
             "accel": req.get("accel"),
             "quality_tier": req.get("quality_tier"),
             "refine": req.get("refine"),
             "face": req.get("face"),
+            "vsr": req.get("vsr"),
 
 
             "selflift": req.get("selflift"),
 
             "seed": req.get("seed"),
         }
-        out, code = _routes._submit_video_to_runninghub(data)
+
+    def _call_submit(self, data):
+        import server.routes as _routes
+        out, code = getattr(_routes, self._submit_fn_name)(data)
         if code == 200 and isinstance(out, dict) and out.get("video_id"):
             return _Resp(200, out)
         return _Resp(code or 502, out if isinstance(out, dict) else {"error": str(out)[:200]})
 
-    def cancel(self, video_id):
-        
-        import server.runninghub_provider as _rh
-        return _rh.cancel(video_id)
-
-    def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
-        
-        import time
-        import server.runninghub_provider as _rh
-        self.last_cost = None
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-
-            if should_stop and should_stop():
-                return "cancelled", ""
-            body, err = _rh.poll_status(video_id)
-            if not err:
-                st = _rh.parse_status(body) or {}
-                s = st.get("status") or "processing"
-
-                if on_state and s in ("queued", "processing"):
-                    on_state("queued" if s == "queued" else "running")
-                if s == "failed":
-                    return "failed", ""
-                if s in ("done", "completed", "success"):
-
-                    outs, _e = _rh.fetch_outputs(video_id)
-                    url = st.get("video_url")
-                    if not url:
-                        url, _reason = _rh.parse_outputs(outs or {})
-
-
-
-
-                    cost = _rh.parse_usage(outs or {}) or _rh.parse_usage(body or {})
-                    if cost:
-                        _u = (_rh.limits(self.model) or {}).get("usage") or {}
-                        cost["point_unit"] = _u.get("point_unit") or ""
-                        cost["coins_unit"] = _u.get("coins_unit") or ""
-                        cost["money_unit"] = _u.get("money_unit") or ""
-                        self.last_cost = cost
-                    else:
-
-
-                        _d = (outs or {}).get("data")
-                        _d0 = _d[0] if isinstance(_d, list) and _d else None
-                        _d0k = list(_d0.keys()) if isinstance(_d0, dict) else str(_d0)[:120]
-                        print(f"[cost][debug] 未取到消耗 video_id={str(video_id)[:16]} "
-                              f"outs_top={list((outs or {}).keys())} data0_keys={_d0k} "
-                              f"status_top={list((body or {}).keys())}", flush=True)
-                    return ("completed" if url else "failed"), (url or "")
-            time.sleep(8)
-        return "processing", ""
+    def submit(self, req, attempt=0):
+        return self._call_submit(self._seg_data(req))
 
     def submit_group(self, segments, common=None):
         
@@ -189,8 +145,6 @@ class RhSubmitter(SegmentSubmitter):
             segments[i] = s
 
         _strip_tail_from_segments(segments, common)
-
-
 
 
 
@@ -214,6 +168,7 @@ class RhSubmitter(SegmentSubmitter):
             "quality_tier": common.get("quality_tier"),
             "refine": common.get("refine") or {},
             "face": common.get("face") or {},
+            "vsr": common.get("vsr") or {},
             "selflift": common.get("selflift") or {},
             "seed": common.get("seed"),
             "segments": segments,
@@ -227,15 +182,130 @@ class RhSubmitter(SegmentSubmitter):
             "audios": common.get("audios") or _aggregate_audio_refs(segments),
         }
 
-        import server.runninghub_provider as _rh
-        tl = _rh.build_timeline_data(data, file_names={})
+        import importlib
+        _tlmod = importlib.import_module(self._timeline_module)
+        tl = _tlmod.build_timeline_data(data, file_names={})
         _assert_continuity_suite(tl)
 
-        import server.routes as _routes
-        out, code = _routes._submit_video_to_runninghub(data)
-        if code == 200 and isinstance(out, dict) and out.get("video_id"):
-            return _Resp(200, out)
-        return _Resp(code or 502, out if isinstance(out, dict) else {"error": str(out)[:200]})
+        return self._call_submit(data)
+
+
+
+class LegacyH3Poller(SegmentSubmitter):
+    
+
+    label = "旧任务"
+    supports_remote_cancel = True
+
+    def __init__(self, model):
+        super().__init__(model)
+        self.last_cost = None
+
+    def cancel(self, video_id):
+        import server.runninghub_provider as _rh
+        return _rh.cancel(video_id)
+
+    def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
+        import time
+        import server.runninghub_provider as _rh
+        self.last_cost = None
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if should_stop and should_stop():
+                return "cancelled", ""
+            body, err = _rh.poll_status(video_id)
+            if not err:
+                st = _rh.parse_status(body) or {}
+                s = st.get("status") or "processing"
+                if on_state and s in ("queued", "processing"):
+                    on_state("queued" if s == "queued" else "running")
+                if s == "failed":
+                    return "failed", ""
+                if s in ("done", "completed", "success"):
+                    outs, _e = _rh.fetch_outputs(video_id)
+                    url = st.get("video_url") or _rh.parse_outputs(outs or {})[0]
+                    cost = _rh.parse_usage(outs or {}) or _rh.parse_usage(body or {})
+                    if cost:
+                        _u = (_rh.limits(self.model) or {}).get("usage") or {}
+                        cost["point_unit"] = _u.get("point_unit") or ""
+                        cost["coins_unit"] = _u.get("coins_unit") or ""
+                        cost["money_unit"] = _u.get("money_unit") or ""
+                        self.last_cost = cost
+                    return ("completed" if url else "failed"), (url or "")
+            time.sleep(8)
+        return "processing", ""
+
+
+class ComfyUISubmitter(H3SubmitterBase):
+    
+
+    label = "ComfyUI"
+    supports_remote_cancel = True
+    _submit_fn_name = "_submit_video_to_comfyui"
+    _timeline_module = "server.comfyui_provider"
+
+    def accepted_state(self, video_id):
+        
+        import server.comfyui_provider as _xgprov
+        try:
+            qs = _xgprov.queue_state(video_id)
+        except Exception:
+            qs = None
+        if qs == "queued":
+            return "queued", False
+        return "running", qs == "running"
+
+    def _legacy(self, video_id=None):
+        
+        if not video_id:
+            return None
+        try:
+            import server.routes as _routes
+            rec = _routes._find_history_by_video_id(video_id) or {}
+            if rec.get("upstream") == "runninghub":
+                return LegacyH3Poller(self.model)
+        except Exception:
+            pass
+        return None
+
+    def cancel(self, video_id):
+        _old = self._legacy(video_id)
+        if _old:
+            return _old.cancel(video_id)
+        import server.comfyui_provider as _xgprov
+        return _xgprov.cancel(video_id)
+
+    def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
+        _old = self._legacy(video_id)
+        if _old:
+            return _old.poll(video_id, timeout=timeout, should_stop=should_stop, on_state=on_state)
+        import time
+        import server.comfyui_provider as _xgprov
+        self.last_cost = None
+
+
+
+        _last_qstate = None
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if should_stop and should_stop():
+                return "cancelled", ""
+            if on_state:
+                _qs = _xgprov.queue_state(video_id)
+                if _qs in ("queued", "running") and _qs != _last_qstate:
+                    on_state(_qs)
+                    _last_qstate = _qs
+            st = _xgprov.poll_status(video_id) or {}
+            s = st.get("status")
+            if s == "error":
+                return "failed", ""
+            if s == "succeeded":
+                items = _xgprov.parse_outputs(video_id, st.get("outputs")) or []
+                if not items:
+                    return "failed", ""
+                return "completed", _xgprov.view_url(items[0])
+            time.sleep(8)
+        return "processing", ""
 
 
 def _strip_tail_from_segments(segments, common):
@@ -293,9 +363,9 @@ def get_submitter(model):
     
     m = str(model or "").strip()
     try:
-        import server.runninghub_provider as _rh
-        if _rh.is_video_model(m):
-            return RhSubmitter(m)
+        import server.comfyui_provider as _cg
+        if _cg.is_video_model(m):
+            return ComfyUISubmitter(m)
     except Exception:
         pass
     return AgnesSubmitter(m)

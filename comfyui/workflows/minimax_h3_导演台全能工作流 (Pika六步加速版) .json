@@ -1,0 +1,2220 @@
+{
+  "id": "558131bf-73dd-4bd1-874e-77d6335d78dd",
+  "revision": 0,
+  "last_node_id": 53,
+  "last_link_id": 102,
+  "nodes": [
+    {
+      "id": 2,
+      "type": "CLIPLoader",
+      "pos": [
+        -1110.1159602449,
+        -336.4306065117721
+      ],
+      "size": [
+        360,
+        106
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            16
+          ]
+        }
+      ],
+      "title": "CLIP (minimax / Qwen3-VL)",
+      "properties": {
+        "Node name for S&R": "CLIPLoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "models": [
+          {
+            "name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+            "directory": "text_encoders"
+          }
+        ],
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "clip_name": true,
+            "type": true,
+            "device": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "minimax",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+        "type": "minimax",
+        "device": "default"
+      }
+    },
+    {
+      "id": 3,
+      "type": "VAELoader",
+      "pos": [
+        -1110.1159602449,
+        -176.43060651177242
+      ],
+      "size": [
+        360,
+        58
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            15
+          ]
+        }
+      ],
+      "title": "Video VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "models": [
+          {
+            "name": "minimax_h3_video_vae_fp16.safetensors",
+            "directory": "vae"
+          }
+        ],
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "vae_name": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "minimax_h3_video_vae_fp16.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+      }
+    },
+    {
+      "id": 4,
+      "type": "VAELoader",
+      "pos": [
+        -1110.1159602449,
+        -56.43060651177233
+      ],
+      "size": [
+        360,
+        58
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            13
+          ]
+        }
+      ],
+      "title": "Audio VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "models": [
+          {
+            "name": "minimax_h3_audio_vae_fp32.safetensors",
+            "directory": "vae"
+          }
+        ],
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "vae_name": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    {
+      "id": 13,
+      "type": "MarkdownNote",
+      "pos": [
+        -677.5318640062727,
+        1021.9142453295678
+      ],
+      "size": [
+        300,
+        512
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Note: Size Settings Reference",
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "| megapixels | Aspect | Output (multiple=32) |\n|---|---|---|\n| 0.2 | 16:9 | 608 x 352 |\n| 0.3 | 16:9 | 736 x 416 |\n| 0.4 | 16:9 | 864 x 480 |\n| 0.5 | 16:9 | 960 x 544 |\n| 0.6 | 16:9 | 1056 x 608 |\n| 0.7 | 16:9 | 1152 x 640 |\n| 0.8 | 16:9 | 1216 x 672 |\n| 0.9 | 16:9 | 1280 x 736 |\n| 0.98 | 16:9 | 1344 x 768 |\n| 1.0 | 16:9 | 1376 x 768 |\n| 1.2 | 16:9 | 1504 x 832 |\n| 1.5 | 16:9 | 1664 x 928 |\n| 1.8 | 16:9 | 1824 x 1024 |\n| 2.0 | 16:9 | 1920 x 1088 |\n"
+      ],
+      "widgets_values_named": {
+        "text": "| megapixels | Aspect | Output (multiple=32) |\n|---|---|---|\n| 0.2 | 16:9 | 608 x 352 |\n| 0.3 | 16:9 | 736 x 416 |\n| 0.4 | 16:9 | 864 x 480 |\n| 0.5 | 16:9 | 960 x 544 |\n| 0.6 | 16:9 | 1056 x 608 |\n| 0.7 | 16:9 | 1152 x 640 |\n| 0.8 | 16:9 | 1216 x 672 |\n| 0.9 | 16:9 | 1280 x 736 |\n| 0.98 | 16:9 | 1344 x 768 |\n| 1.0 | 16:9 | 1376 x 768 |\n| 1.2 | 16:9 | 1504 x 832 |\n| 1.5 | 16:9 | 1664 x 928 |\n| 1.8 | 16:9 | 1824 x 1024 |\n| 2.0 | 16:9 | 1920 x 1088 |\n"
+      },
+      "color": "#222",
+      "bgcolor": "#000"
+    },
+    {
+      "id": 30,
+      "type": "PathchSageAttentionKJ",
+      "pos": [
+        -1792.1273996374757,
+        968.5746388783999
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 61
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            57
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "PathchSageAttentionKJ",
+        "cnr_id": "comfyui-kjnodes",
+        "ver": "1.5.0",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "sage_attention": true,
+            "allow_compile": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "auto",
+        false
+      ],
+      "widgets_values_named": {
+        "sage_attention": "auto",
+        "allow_compile": false
+      }
+    },
+    {
+      "id": 32,
+      "type": "LoraLoaderModelOnly",
+      "pos": [
+        -1447.8462118694315,
+        842.3178958505343
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 60
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            61
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "lora_name": true,
+            "strength_model": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora_name": "minimax_h3_fl2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors",
+        "strength_model": 1
+      }
+    },
+    {
+      "id": 8,
+      "type": "PreviewAny",
+      "pos": [
+        1225.207888106317,
+        151.83595993945386
+      ],
+      "size": [
+        640,
+        200
+      ],
+      "flags": {},
+      "order": 22,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "source",
+          "type": "*",
+          "link": 20
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "title": "Director 运行报告",
+      "properties": {
+        "Node name for S&R": "PreviewAny",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 6,
+      "type": "CreateVideo",
+      "pos": [
+        1227.777410135331,
+        416.5999258741531
+      ],
+      "size": [
+        280,
+        174
+      ],
+      "flags": {},
+      "order": 21,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 17
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 18
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "fps": true,
+            "bit_depth": true,
+            "color_space": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        24,
+        8,
+        "sRGB",
+        "none",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": 8,
+        "color_space": "sRGB",
+        "chroma_subsampling": "none",
+        "codec": "none"
+      }
+    },
+    {
+      "id": 1,
+      "type": "UNETLoader",
+      "pos": [
+        -1112.9630190684293,
+        -460.7717829823615
+      ],
+      "size": [
+        360,
+        82
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            24
+          ]
+        }
+      ],
+      "title": "MiniMax H3 UNET",
+      "properties": {
+        "Node name for S&R": "UNETLoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "models": [
+          {
+            "name": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+            "directory": "diffusion_models"
+          }
+        ],
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "unet_name": true,
+            "weight_dtype": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "minimax_h3_ref2va_int8_convrot.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "minimax_h3_ref2va_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 19,
+      "type": "CreateVideo",
+      "pos": [
+        2351.8715104324997,
+        193.27187695285366
+      ],
+      "size": [
+        280,
+        174
+      ],
+      "flags": {},
+      "order": 23,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 32
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 29
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 30
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            31
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "fps": true,
+            "bit_depth": true,
+            "color_space": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        24,
+        8,
+        "sRGB",
+        "none",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": 8,
+        "color_space": "sRGB",
+        "chroma_subsampling": "none",
+        "codec": "none"
+      }
+    },
+    {
+      "id": 16,
+      "type": "LoraLoaderModelOnly",
+      "pos": [
+        -590.4937030289518,
+        -400.3584386284648
+      ],
+      "size": [
+        270,
+        82
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            92
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoraLoaderModelOnly",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "lora_name": true,
+            "strength_model": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "pika_h3_flex_ref2va_v1_bf16.safetensors",
+        1
+      ],
+      "widgets_values_named": {
+        "lora_name": "pika_h3_flex_ref2va_v1_bf16.safetensors",
+        "strength_model": 1
+      }
+    },
+    {
+      "id": 40,
+      "type": "MiniMaxH3DirectorFaceRefine",
+      "pos": [
+        -1113.9906481024707,
+        1506.2425219046986
+      ],
+      "size": [
+        313.331640625,
+        568
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "sigmas",
+          "shape": 7,
+          "type": "SIGMAS",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "face_refine",
+          "type": "MMX_DIR_FACE_REFINE",
+          "links": [
+            102
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3DirectorFaceRefine",
+        "cnr_id": "minimax-h3-director",
+        "ver": "04abbaf499e9e436fda25c7216d63161d281dd14",
+        "aux_id": "aimixer/comfyui_minimaxh3_director",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "bd_grp_face_detect": true,
+            "detector": true,
+            "confidence": true,
+            "crop_factor": true,
+            "canvas_width": true,
+            "canvas_height": true,
+            "canvas_mode": true,
+            "select": true,
+            "bd_grp_face_sample": true,
+            "denoise": true,
+            "steps": true,
+            "sampler": true,
+            "scheduler": true,
+            "seed_mode": true,
+            "bd_grp_face_paste": true,
+            "paste_region": true,
+            "mask_dilation": true,
+            "feather": true,
+            "colour_match": true,
+            "blend": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "脸部检测设置",
+        "face_yolov8m.pt",
+        0.35,
+        2.5,
+        768,
+        768,
+        "manual",
+        "largest_face",
+        "采样设置",
+        0.4,
+        8,
+        "euler",
+        "simple",
+        "inherit",
+        "贴回设置",
+        "face_only",
+        16,
+        24,
+        1,
+        1
+      ],
+      "widgets_values_named": {
+        "bd_grp_face_detect": "脸部检测设置",
+        "detector": "face_yolov8m.pt",
+        "confidence": 0.35,
+        "crop_factor": 2.5,
+        "canvas_width": 768,
+        "canvas_height": 768,
+        "canvas_mode": "manual",
+        "select": "largest_face",
+        "bd_grp_face_sample": "采样设置",
+        "denoise": 0.4,
+        "steps": 8,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "seed_mode": "inherit",
+        "bd_grp_face_paste": "贴回设置",
+        "paste_region": "face_only",
+        "mask_dilation": 16,
+        "feather": 24,
+        "colour_match": 1,
+        "blend": 1
+      }
+    },
+    {
+      "id": 42,
+      "type": "SaveVideo",
+      "pos": [
+        3707.3945609403145,
+        208.946791313074
+      ],
+      "size": [
+        619.371811810659,
+        106
+      ],
+      "flags": {},
+      "order": 27,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 75
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "Node name for S&R": "SaveVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "filename_prefix": true,
+            "format": true,
+            "codec": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "video/MiniMaxH3_Director_pre_face",
+        "auto",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MiniMaxH3_Director_pre_face",
+        "format": "auto",
+        "format.codec": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 41,
+      "type": "CreateVideo",
+      "pos": [
+        3397.0785010934505,
+        200.7081486292378
+      ],
+      "size": [
+        280,
+        174
+      ],
+      "flags": {},
+      "order": 24,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 76
+        },
+        {
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 77
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 78
+        }
+      ],
+      "outputs": [
+        {
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            75
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CreateVideo",
+        "cnr_id": "comfy-core",
+        "ver": "0.31.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "fps": true,
+            "bit_depth": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        24,
+        8,
+        "sRGB",
+        "none",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": 8,
+        "color_space": "sRGB",
+        "chroma_subsampling": "none",
+        "codec": "none"
+      }
+    },
+    {
+      "id": 23,
+      "type": "UNETLoader",
+      "pos": [
+        -1819.732571843546,
+        837.6773306504253
+      ],
+      "size": [
+        360,
+        82
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            60
+          ]
+        }
+      ],
+      "title": "MiniMax H3 UNET",
+      "properties": {
+        "Node name for S&R": "UNETLoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "models": [
+          {
+            "name": "minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+            "directory": "diffusion_models"
+          }
+        ],
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "unet_name": true,
+            "weight_dtype": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 20,
+      "type": "SaveVideo",
+      "pos": [
+        2657.4345515523387,
+        201.12616222917651
+      ],
+      "size": [
+        619.371811810659,
+        463.2705556832091
+      ],
+      "flags": {},
+      "order": 26,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 31
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "SaveVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "filename_prefix": true,
+            "format": true,
+            "format.codec": true,
+            "codec": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "video/MiniMaxH3_Director_pre",
+        "auto",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MiniMaxH3_Director_pre",
+        "format": "auto",
+        "format.codec": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "SaveVideo",
+      "pos": [
+        1529.4188347570125,
+        420.5326305553476
+      ],
+      "size": [
+        619.371811810659,
+        466.67369750634464
+      ],
+      "flags": {},
+      "order": 25,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "Node name for S&R": "SaveVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "filename_prefix": true,
+            "format": true,
+            "format.codec": true,
+            "codec": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "video/MiniMaxH3_Director",
+        "auto",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "video/MiniMaxH3_Director",
+        "format": "auto",
+        "format.codec": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 31,
+      "type": "MiniMaxH3MemoryEfficientSageAttentionPatch",
+      "pos": [
+        -1494.655941623246,
+        978.3518025815112
+      ],
+      "size": [
+        320.323828125,
+        26
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 57
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            63,
+            86
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3MemoryEfficientSageAttentionPatch",
+        "cnr_id": "comfyui-kjnodes",
+        "ver": "1.5.0",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "BasicScheduler",
+      "pos": [
+        -1451.072179955819,
+        1075.0212238452011
+      ],
+      "size": [
+        270,
+        106
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 63
+        }
+      ],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            87
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "BasicScheduler",
+        "cnr_id": "comfy-core",
+        "ver": "0.33.1",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "scheduler": true,
+            "steps": true,
+            "denoise": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "beta",
+        4,
+        0.2
+      ],
+      "widgets_values_named": {
+        "scheduler": "beta",
+        "steps": 4,
+        "denoise": 0.2
+      }
+    },
+    {
+      "id": 45,
+      "type": "MiniMaxH3DirectorRefine",
+      "pos": [
+        -1105.3913736895731,
+        830.0640796257172
+      ],
+      "size": [
+        296.966796875,
+        530
+      ],
+      "flags": {},
+      "order": 19,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "refine_model",
+          "shape": 7,
+          "type": "MODEL",
+          "link": 86
+        },
+        {
+          "name": "sigmas",
+          "shape": 7,
+          "type": "SIGMAS",
+          "link": 87
+        },
+        {
+          "name": "upscale_model",
+          "shape": 7,
+          "type": "UPSCALE_MODEL",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "refine",
+          "type": "MMX_DIR_REFINE",
+          "links": [
+            99
+          ]
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3DirectorRefine",
+        "cnr_id": "minimax-h3-director",
+        "ver": "576424fb252b2b4a538e792027f7db1a5ef376e4",
+        "aux_id": "aimixer/comfyui_minimaxh3_director",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "mode": true,
+            "upscale_method": true,
+            "latent_upscale_model": true,
+            "sampler": true,
+            "passes": true,
+            "seed_mode": true,
+            "aspect_ratio": true,
+            "megapixels": true,
+            "width": true,
+            "height": true,
+            "skip_fl2v": true,
+            "confirm_first_pass": true,
+            "enable_latent_chunking": true,
+            "enable_tiling": true,
+            "tile_count": true,
+            "tile_overlap": true,
+            "seed": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "upscale",
+        "h3_latent",
+        "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+        "euler",
+        1,
+        "inherit",
+        666895470410980,
+        "randomize",
+        "跟随导演台",
+        1,
+        1280,
+        720,
+        true,
+        false,
+        false,
+        false,
+        2,
+        128
+      ],
+      "widgets_values_named": {
+        "mode": "upscale",
+        "upscale_method": "h3_latent",
+        "latent_upscale_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+        "sampler": "euler",
+        "passes": 1,
+        "seed_mode": "inherit",
+        "seed": 666895470410980,
+        "control_after_generate": "randomize",
+        "aspect_ratio": "跟随导演台",
+        "megapixels": 1,
+        "width": 1280,
+        "height": 720,
+        "skip_fl2v": true,
+        "confirm_first_pass": false,
+        "enable_latent_chunking": false,
+        "enable_tiling": false,
+        "tile_count": 2,
+        "tile_overlap": 128
+      }
+    },
+    {
+      "id": 11,
+      "type": "MarkdownNote",
+      "pos": [
+        -724.3830097138574,
+        658.4727692014667
+      ],
+      "size": [
+        331.2229517270723,
+        270.41486610724564
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "温馨提示",
+      "properties": {
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "插件地址：\nhttps://github.com/AIMixer/ComfyUI_MiniMaxH3_Director\n\n导演台教程合集：\nhttps://space.bilibili.com/1997403556/lists/8748387\n\n\nMinimaxH3导演台插件：https://github.com/AIMixer/ComfyUI_MiniMaxH3_Director"
+      ],
+      "widgets_values_named": {
+        "text": "插件地址：\nhttps://github.com/AIMixer/ComfyUI_MiniMaxH3_Director\n\n导演台教程合集：\nhttps://space.bilibili.com/1997403556/lists/8748387\n\n\nMinimaxH3导演台插件：https://github.com/AIMixer/ComfyUI_MiniMaxH3_Director"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 43,
+      "type": "MiniMaxH3DirectorSelfLift",
+      "pos": [
+        -1093.1895634184834,
+        163.00703202714405
+      ],
+      "size": [
+        296.966796875,
+        520
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_hires",
+          "shape": 7,
+          "type": "MODEL",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selflift",
+          "type": "MMX_DIR_SELFLIFT",
+          "links": [
+            101
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3DirectorSelfLift",
+        "cnr_id": "minimax-h3-director",
+        "ver": "4488602381cfaa422d24e9142a3af2281683675e",
+        "aux_id": "aimixer/comfyui_minimaxh3_director",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "bd_grp_selflift_sample": true,
+            "split_mode": true,
+            "highres_steps": true,
+            "transition_step": true,
+            "lowres_scale": true,
+            "sampler_mode": true,
+            "native_low_carry": true,
+            "bd_grp_selflift_lift": true,
+            "latent_upscale_model": true,
+            "latent_upsample": true,
+            "rho": true,
+            "w_min": true,
+            "w_max": true,
+            "enable_latent_chunking": true,
+            "bd_grp_selflift_tile": true,
+            "enable_tiling": true,
+            "tile_count": true,
+            "tile_overlap": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "渐进采样",
+        "highres_steps",
+        4,
+        6,
+        0.5,
+        "euler",
+        true,
+        "提升 / 3D",
+        "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+        "bilinear",
+        0,
+        0.5,
+        1,
+        false,
+        "高清分块",
+        false,
+        2,
+        128
+      ],
+      "widgets_values_named": {
+        "bd_grp_selflift_sample": "渐进采样",
+        "split_mode": "highres_steps",
+        "highres_steps": 4,
+        "transition_step": 6,
+        "lowres_scale": 0.5,
+        "sampler_mode": "euler",
+        "native_low_carry": true,
+        "bd_grp_selflift_lift": "提升 / 3D",
+        "latent_upscale_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+        "latent_upsample": "bilinear",
+        "rho": 0,
+        "w_min": 0.5,
+        "w_max": 1,
+        "enable_latent_chunking": false,
+        "bd_grp_selflift_tile": "高清分块",
+        "enable_tiling": false,
+        "tile_count": 2,
+        "tile_overlap": 128
+      }
+    },
+    {
+      "id": 12,
+      "type": "MiniMaxH3Director",
+      "pos": [
+        -305.80147156628084,
+        103.10439081429395
+      ],
+      "size": [
+        1422.7769665843211,
+        1912.2803765818553
+      ],
+      "flags": {},
+      "order": 20,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 93
+        },
+        {
+          "name": "video_vae",
+          "type": "VAE",
+          "link": 15
+        },
+        {
+          "name": "audio_vae",
+          "type": "VAE",
+          "link": 13
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 16
+        },
+        {
+          "name": "i2v_groups",
+          "shape": 7,
+          "type": "MMX_DIR_GROUP",
+          "link": null
+        },
+        {
+          "name": "r2v_groups",
+          "shape": 7,
+          "type": "MMX_DIR_GROUP",
+          "link": null
+        },
+        {
+          "name": "semantic_bridge",
+          "shape": 7,
+          "type": "MMX_DIR_SEMANTIC_BRIDGE",
+          "link": null
+        },
+        {
+          "name": "selflift",
+          "shape": 7,
+          "type": "MMX_DIR_SELFLIFT",
+          "link": 101
+        },
+        {
+          "name": "refine",
+          "shape": 7,
+          "type": "MMX_DIR_REFINE",
+          "link": 99
+        },
+        {
+          "name": "face_refine",
+          "shape": 7,
+          "type": "MMX_DIR_FACE_REFINE",
+          "link": 102
+        },
+        {
+          "name": "sigmas",
+          "shape": 7,
+          "type": "SIGMAS",
+          "link": 90
+        },
+        {
+          "name": "vsr",
+          "shape": 7,
+          "type": "MMX_DIR_VSR",
+          "link": 100
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": [
+            17
+          ]
+        },
+        {
+          "name": "audio",
+          "shape": 6,
+          "type": "AUDIO",
+          "links": [
+            18,
+            29,
+            77
+          ]
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            19,
+            30,
+            78
+          ]
+        },
+        {
+          "name": "frame_count",
+          "type": "INT",
+          "links": null
+        },
+        {
+          "name": "source_images",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "name": "report",
+          "type": "STRING",
+          "links": [
+            20
+          ]
+        },
+        {
+          "name": "images_pre_refine",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": [
+            32
+          ]
+        },
+        {
+          "name": "images_pre_face_refine",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": [
+            76
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3Director",
+        "cnr_id": "minimax-h3-director",
+        "ver": "bdefc5f8037aad286ff1aa3d908dfb3cf13b080b",
+        "aux_id": "AIMixer/ComfyUI_MiniMaxH3_Director",
+        "ue_properties": {
+          "widget_ue_connectable": {
+            "task_type": true,
+            "global_prompt": true,
+            "bd_grp_sample": true,
+            "cfg": true,
+            "seed": true,
+            "frame_rate": true,
+            "width": true,
+            "height": true,
+            "ref_max_size": true,
+            "total_frames": true,
+            "timeline_data": true,
+            "bd_grp_advanced": true,
+            "steps": true,
+            "sampler": true,
+            "scheduler": true,
+            "shift_video": true,
+            "shift_audio": true,
+            "bd_grp_perf": true,
+            "clear_vram_between_segments": true,
+            "clear_vram_before_refine": true,
+            "clear_vram_before_face_refine": true,
+            "cache_frames_codec": true,
+            "export_source_images": true,
+            "export_pre_face_refine": true
+          },
+          "version": "7.8",
+          "input_ue_unconnectable": {}
+        }
+      },
+      "widgets_values": [
+        "r2v — 参考主体生视频(Reference to Video)",
+        "\n",
+        "采样设置",
+        1,
+        666,
+        "fixed",
+        24,
+        864,
+        480,
+        864,
+        243,
+        "{\"version\":5,\"editMode\":\"segment\",\"totalFrames\":243,\"frameRate\":24,\"video\":{\"fileName\":\"\",\"videoFile\":\"\",\"subfolder\":\"\",\"type\":\"input\",\"frames\":[],\"frameMap\":[],\"sourceFrameCount\":248,\"deletedSourceRanges\":[]},\"videoClips\":[],\"global\":{\"taskType\":\"r2v — 参考主体生视频(Reference to Video)\",\"prompt\":\"\\n\",\"refs\":[],\"referenceVideo\":{\"videoFile\":\"\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"},\"continuousReference\":false,\"genImage\":{\"imageFile\":\"\"},\"sourceWidth\":768,\"sourceHeight\":1024,\"refAudios\":[],\"commonEnabled\":false,\"commonCollapsed\":true,\"refVideos\":[]},\"output\":{\"mode\":\"fixed\",\"aspectRatio\":\"16:9 (宽屏)\",\"megapixels\":0.4,\"multiple\":32,\"longEdge\":864,\"width\":864,\"height\":480,\"maxExportFrames\":0,\"exportMode\":\"all\",\"audioMode\":\"generate\",\"exportSourceImages\":false,\"exportPreFaceRefine\":true,\"refImageSize\":\"match\",\"continuityEnabled\":true,\"continuityOverlapFrames\":22,\"continuityMode\":\"continue\",\"continuityRedraw\":0.65,\"continuityKeepTail\":true},\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"msmp44em3oasd\",\"start\":0,\"length\":243,\"frameCount\":243,\"durationSec\":10,\"prompt\":\"subject_definitions:<Subject 1> 是 <Picture 1> 中的红色火焰系兽耳少女，拥有橙色长发、头顶一对带白色绒毛的尖耳、金黄色瞳孔，身穿红色紧身拉链战斗服，外搭一件半落肩的红白相间夹克，腰间系有皮带。summary:[reference generation] 目标视频依据 <Picture 2> 生成一段高燃打斗场景，描绘 <Subject 1> 在狭窄城市街道中与黑化分身进行近身交锋、施展火焰连击，最终以蓄力重击引发球形火核爆发并定格于角色回望的画面。retention_analysis:<Subject 1>（出现于 [Shot 1]、[Shot 2]、[Shot 3]）：fully_preserved - 角色的外貌特征（橙发、兽耳、红瞳）、服装细节（红色紧身衣、半落肩夹克）以及热血桀骜的气质均完整保留。detailed_description:目标视频为动漫风格的高燃动作短片，光影对比强烈，色彩饱和度高，充满速度感与冲击力。[Shot 1] 镜头以低角度快速推近开始，画面位于一条狭窄的城市街道中，两侧是米色与灰色的建筑墙面。<Subject 1>——那位橙色长发、身着红色紧身战斗服的兽耳少女——正侧身闪避，反手一记直拳重重击中前方一个与她外形相同但色调阴暗的黑化身影。拳风接触的瞬间炸开一圈小型火环，地面砖石随之崩裂出蛛网状裂纹，空气中弥漫着高温扭曲的热浪。[Shot 2] 在 00:03.000，镜头切换为环绕视角并伴随高速剪辑节奏。<Subject 1> 发起连续攻势，她的踢击、转身鞭腿和肘击动作轨迹上全部燃起橙红色的烈焰，发丝与衣摆随风剧烈舞动。随着她的高速移动，画面中出现了明显的视觉残影，火焰特效在狭窄的街道空间中疯狂蔓延，照亮了周围的墙壁。[Shot 3] 在 00:07.000，镜头从低角度猛然拉升至俯视广角。<Subject 1> 在空中完成蓄力，随后将全身火焰能量集中于掌心，向地面释放出一记毁灭性的重击。接触点瞬间爆开一颗巨大的球形火核，强烈的冲击波裹挟着火焰向四周扩散，整个街道被热浪笼罩。烟尘散去后，镜头最后定格在 <Subject 1> 身上，她伫立在废墟中央，燃烧的长发飘动，眼神凌厉地回望镜头。overall_soundscape:激烈的拳脚撞击声、火焰燃烧的呼啸声、砖石碎裂声以及空气受热膨胀的低沉轰鸣声贯穿全片。non_diegetic_music:快节奏的电子摇滚配乐，鼓点密集且强劲，配合动作卡点，营造出紧张热血的战斗氛围。\\n\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[{\"index\":0,\"imageFile\":\"agnes_c145dd04da33.png\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"}],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"startImage\":null,\"endImage\":null,\"continuityFromPrev\":false,\"refImageSize\":\"match\",\"audioOverride\":false,\"loras\":[]}],\"timelineMode\":\"prompt_batch\",\"width\":864,\"height\":480,\"refMaxSize\":864,\"gen\":{\"defaultFrameCount\":124},\"keyframes\":[{\"id\":\"mt9sd6cwfxlbr_s\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0059_d5f26b5f.png\",\"width\":768,\"height\":1024,\"start\":0,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"一个猴子在极速奔跑，跑的过程中裤子掉在地上，但他仍然继续奔跑。过程中伴随自然的跑步声\",\"negativePrompt\":\"bad video\",\"isStartFrame\":true,\"isEndFrame\":false,\"fileName\":\"0059_d5f26b5f.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sd6cwfxlbr_e\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409.png\",\"width\":512,\"height\":682,\"start\":62,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"bad video\",\"isStartFrame\":false,\"isEndFrame\":true,\"fileName\":\"0060_4497f409.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sdi7odrnaw_s\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_1.png\",\"width\":512,\"height\":682,\"start\":124,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"猴子在快速奔跑，双臂自然摆动，跑到一个岩石旁，慢慢的坐下，随着时间的流逝，沙尘慢慢消失，漏出蓝天背景。过程中伴随自然的跑步、坐下时候产生的声音\",\"negativePrompt\":\"bad video\",\"isStartFrame\":true,\"isEndFrame\":false,\"fileName\":\"0060_4497f409_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sdi7odrnaw_e\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0062_23075d4e.png\",\"width\":768,\"height\":1024,\"start\":186,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"bad video\",\"isStartFrame\":false,\"isEndFrame\":true,\"fileName\":\"0062_23075d4e.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"}],\"durationSec\":10,\"shots\":[{\"id\":\"mt9sd6cwfxlbr\",\"durationSec\":5,\"prompt\":\"一个猴子在极速奔跑，跑的过程中裤子掉在地上，但他仍然继续奔跑。过程中伴随自然的跑步声\",\"negativePrompt\":\"bad video\",\"startImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0059_d5f26b5f_1.png\",\"width\":768,\"height\":1024,\"fileName\":\"0059_d5f26b5f_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"endImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_2.png\",\"width\":512,\"height\":682,\"fileName\":\"0060_4497f409_2.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"continuityFromPrev\":false},{\"id\":\"mt9sdi7odrnaw\",\"durationSec\":5,\"prompt\":\"猴子在快速奔跑，双臂自然摆动，跑到一个岩石旁，慢慢的坐下，随着时间的流逝，沙尘慢慢消失，漏出蓝天背景。过程中伴随自然的跑步、坐下时候产生的声音\",\"negativePrompt\":\"bad video\",\"startImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_3.png\",\"width\":512,\"height\":682,\"fileName\":\"0060_4497f409_3.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"endImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0062_23075d4e_1.png\",\"width\":768,\"height\":1024,\"fileName\":\"0062_23075d4e_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"continuityFromPrev\":true}],\"liveTaePreview\":true,\"batchDetailMode\":\"solo\",\"batchWorkspaces\":{\"r2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"msmp44em3oasd\",\"start\":0,\"length\":243,\"frameCount\":243,\"durationSec\":10,\"prompt\":\"subject_definitions:<Subject 1> 是 <Picture 1> 中的红色火焰系兽耳少女，拥有橙色长发、头顶一对带白色绒毛的尖耳、金黄色瞳孔，身穿红色紧身拉链战斗服，外搭一件半落肩的红白相间夹克，腰间系有皮带。summary:[reference generation] 目标视频依据 <Picture 2> 生成一段高燃打斗场景，描绘 <Subject 1> 在狭窄城市街道中与黑化分身进行近身交锋、施展火焰连击，最终以蓄力重击引发球形火核爆发并定格于角色回望的画面。retention_analysis:<Subject 1>（出现于 [Shot 1]、[Shot 2]、[Shot 3]）：fully_preserved - 角色的外貌特征（橙发、兽耳、红瞳）、服装细节（红色紧身衣、半落肩夹克）以及热血桀骜的气质均完整保留。detailed_description:目标视频为动漫风格的高燃动作短片，光影对比强烈，色彩饱和度高，充满速度感与冲击力。[Shot 1] 镜头以低角度快速推近开始，画面位于一条狭窄的城市街道中，两侧是米色与灰色的建筑墙面。<Subject 1>——那位橙色长发、身着红色紧身战斗服的兽耳少女——正侧身闪避，反手一记直拳重重击中前方一个与她外形相同但色调阴暗的黑化身影。拳风接触的瞬间炸开一圈小型火环，地面砖石随之崩裂出蛛网状裂纹，空气中弥漫着高温扭曲的热浪。[Shot 2] 在 00:03.000，镜头切换为环绕视角并伴随高速剪辑节奏。<Subject 1> 发起连续攻势，她的踢击、转身鞭腿和肘击动作轨迹上全部燃起橙红色的烈焰，发丝与衣摆随风剧烈舞动。随着她的高速移动，画面中出现了明显的视觉残影，火焰特效在狭窄的街道空间中疯狂蔓延，照亮了周围的墙壁。[Shot 3] 在 00:07.000，镜头从低角度猛然拉升至俯视广角。<Subject 1> 在空中完成蓄力，随后将全身火焰能量集中于掌心，向地面释放出一记毁灭性的重击。接触点瞬间爆开一颗巨大的球形火核，强烈的冲击波裹挟着火焰向四周扩散，整个街道被热浪笼罩。烟尘散去后，镜头最后定格在 <Subject 1> 身上，她伫立在废墟中央，燃烧的长发飘动，眼神凌厉地回望镜头。overall_soundscape:激烈的拳脚撞击声、火焰燃烧的呼啸声、砖石碎裂声以及空气受热膨胀的低沉轰鸣声贯穿全片。non_diegetic_music:快节奏的电子摇滚配乐，鼓点密集且强劲，配合动作卡点，营造出紧张热血的战斗氛围。\\n\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[{\"index\":0,\"imageFile\":\"agnes_c145dd04da33.png\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"}],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"continuityFromPrev\":false,\"refImageSize\":\"match\",\"audioOverride\":false,\"loras\":[],\"referenceVideo\":{\"videoFile\":\"\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"},\"_videoFrameCount\":243,\"previewFps\":24}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":true,\"prompt\":\"\\n\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"t2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"mt9sce7qozsrk\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":false,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"i2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"mt9schownt933\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":false,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"mixed\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"muktb1cea6xuw\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"t2v\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"frameRate\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":true,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"t2vCommon\":{\"enabled\":false,\"collapsed\":false,\"prompt\":\"\"}}}}}",
+        "高级采样",
+        25,
+        "res_multistep",
+        "simple",
+        12,
+        3,
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        "",
+        "",
+        "",
+        ""
+      ],
+      "widgets_values_named": {
+        "task_type": "r2v — 参考主体生视频(Reference to Video)",
+        "global_prompt": "\n",
+        "bd_grp_sample": "采样设置",
+        "cfg": 1,
+        "seed": 666,
+        "control_after_generate": "fixed",
+        "frame_rate": 24,
+        "width": 864,
+        "height": 480,
+        "ref_max_size": 864,
+        "total_frames": 243,
+        "timeline_data": "{\"version\":5,\"editMode\":\"segment\",\"totalFrames\":243,\"frameRate\":24,\"video\":{\"fileName\":\"\",\"videoFile\":\"\",\"subfolder\":\"\",\"type\":\"input\",\"frames\":[],\"frameMap\":[],\"sourceFrameCount\":248,\"deletedSourceRanges\":[]},\"videoClips\":[],\"global\":{\"taskType\":\"r2v — 参考主体生视频(Reference to Video)\",\"prompt\":\"\\n\",\"refs\":[],\"referenceVideo\":{\"videoFile\":\"\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"},\"continuousReference\":false,\"genImage\":{\"imageFile\":\"\"},\"sourceWidth\":768,\"sourceHeight\":1024,\"refAudios\":[],\"commonEnabled\":false,\"commonCollapsed\":true,\"refVideos\":[]},\"output\":{\"mode\":\"fixed\",\"aspectRatio\":\"16:9 (宽屏)\",\"megapixels\":0.4,\"multiple\":32,\"longEdge\":864,\"width\":864,\"height\":480,\"maxExportFrames\":0,\"exportMode\":\"all\",\"audioMode\":\"generate\",\"exportSourceImages\":false,\"exportPreFaceRefine\":true,\"refImageSize\":\"match\",\"continuityEnabled\":true,\"continuityOverlapFrames\":22,\"continuityMode\":\"continue\",\"continuityRedraw\":0.65,\"continuityKeepTail\":true},\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"msmp44em3oasd\",\"start\":0,\"length\":243,\"frameCount\":243,\"durationSec\":10,\"prompt\":\"subject_definitions:<Subject 1> 是 <Picture 1> 中的红色火焰系兽耳少女，拥有橙色长发、头顶一对带白色绒毛的尖耳、金黄色瞳孔，身穿红色紧身拉链战斗服，外搭一件半落肩的红白相间夹克，腰间系有皮带。summary:[reference generation] 目标视频依据 <Picture 2> 生成一段高燃打斗场景，描绘 <Subject 1> 在狭窄城市街道中与黑化分身进行近身交锋、施展火焰连击，最终以蓄力重击引发球形火核爆发并定格于角色回望的画面。retention_analysis:<Subject 1>（出现于 [Shot 1]、[Shot 2]、[Shot 3]）：fully_preserved - 角色的外貌特征（橙发、兽耳、红瞳）、服装细节（红色紧身衣、半落肩夹克）以及热血桀骜的气质均完整保留。detailed_description:目标视频为动漫风格的高燃动作短片，光影对比强烈，色彩饱和度高，充满速度感与冲击力。[Shot 1] 镜头以低角度快速推近开始，画面位于一条狭窄的城市街道中，两侧是米色与灰色的建筑墙面。<Subject 1>——那位橙色长发、身着红色紧身战斗服的兽耳少女——正侧身闪避，反手一记直拳重重击中前方一个与她外形相同但色调阴暗的黑化身影。拳风接触的瞬间炸开一圈小型火环，地面砖石随之崩裂出蛛网状裂纹，空气中弥漫着高温扭曲的热浪。[Shot 2] 在 00:03.000，镜头切换为环绕视角并伴随高速剪辑节奏。<Subject 1> 发起连续攻势，她的踢击、转身鞭腿和肘击动作轨迹上全部燃起橙红色的烈焰，发丝与衣摆随风剧烈舞动。随着她的高速移动，画面中出现了明显的视觉残影，火焰特效在狭窄的街道空间中疯狂蔓延，照亮了周围的墙壁。[Shot 3] 在 00:07.000，镜头从低角度猛然拉升至俯视广角。<Subject 1> 在空中完成蓄力，随后将全身火焰能量集中于掌心，向地面释放出一记毁灭性的重击。接触点瞬间爆开一颗巨大的球形火核，强烈的冲击波裹挟着火焰向四周扩散，整个街道被热浪笼罩。烟尘散去后，镜头最后定格在 <Subject 1> 身上，她伫立在废墟中央，燃烧的长发飘动，眼神凌厉地回望镜头。overall_soundscape:激烈的拳脚撞击声、火焰燃烧的呼啸声、砖石碎裂声以及空气受热膨胀的低沉轰鸣声贯穿全片。non_diegetic_music:快节奏的电子摇滚配乐，鼓点密集且强劲，配合动作卡点，营造出紧张热血的战斗氛围。\\n\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[{\"index\":0,\"imageFile\":\"agnes_c145dd04da33.png\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"}],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"startImage\":null,\"endImage\":null,\"continuityFromPrev\":false,\"refImageSize\":\"match\",\"audioOverride\":false,\"loras\":[]}],\"timelineMode\":\"prompt_batch\",\"width\":864,\"height\":480,\"refMaxSize\":864,\"gen\":{\"defaultFrameCount\":124},\"keyframes\":[{\"id\":\"mt9sd6cwfxlbr_s\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0059_d5f26b5f.png\",\"width\":768,\"height\":1024,\"start\":0,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"一个猴子在极速奔跑，跑的过程中裤子掉在地上，但他仍然继续奔跑。过程中伴随自然的跑步声\",\"negativePrompt\":\"bad video\",\"isStartFrame\":true,\"isEndFrame\":false,\"fileName\":\"0059_d5f26b5f.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sd6cwfxlbr_e\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409.png\",\"width\":512,\"height\":682,\"start\":62,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"bad video\",\"isStartFrame\":false,\"isEndFrame\":true,\"fileName\":\"0060_4497f409.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sdi7odrnaw_s\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_1.png\",\"width\":512,\"height\":682,\"start\":124,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"猴子在快速奔跑，双臂自然摆动，跑到一个岩石旁，慢慢的坐下，随着时间的流逝，沙尘慢慢消失，漏出蓝天背景。过程中伴随自然的跑步、坐下时候产生的声音\",\"negativePrompt\":\"bad video\",\"isStartFrame\":true,\"isEndFrame\":false,\"fileName\":\"0060_4497f409_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},{\"id\":\"mt9sdi7odrnaw_e\",\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0062_23075d4e.png\",\"width\":768,\"height\":1024,\"start\":186,\"length\":62,\"frameCount\":62,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"bad video\",\"isStartFrame\":false,\"isEndFrame\":true,\"fileName\":\"0062_23075d4e.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"}],\"durationSec\":10,\"shots\":[{\"id\":\"mt9sd6cwfxlbr\",\"durationSec\":5,\"prompt\":\"一个猴子在极速奔跑，跑的过程中裤子掉在地上，但他仍然继续奔跑。过程中伴随自然的跑步声\",\"negativePrompt\":\"bad video\",\"startImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0059_d5f26b5f_1.png\",\"width\":768,\"height\":1024,\"fileName\":\"0059_d5f26b5f_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"endImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_2.png\",\"width\":512,\"height\":682,\"fileName\":\"0060_4497f409_2.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"continuityFromPrev\":false},{\"id\":\"mt9sdi7odrnaw\",\"durationSec\":5,\"prompt\":\"猴子在快速奔跑，双臂自然摆动，跑到一个岩石旁，慢慢的坐下，随着时间的流逝，沙尘慢慢消失，漏出蓝天背景。过程中伴随自然的跑步、坐下时候产生的声音\",\"negativePrompt\":\"bad video\",\"startImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0060_4497f409_3.png\",\"width\":512,\"height\":682,\"fileName\":\"0060_4497f409_3.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"endImage\":{\"imageFile\":\"minimax_director_packs/eb64efdab4a5/extra/0062_23075d4e_1.png\",\"width\":768,\"height\":1024,\"fileName\":\"0062_23075d4e_1.png\",\"type\":\"input\",\"subfolder\":\"minimax_director_packs/eb64efdab4a5/extra\",\"imageB64\":\"\"},\"continuityFromPrev\":true}],\"liveTaePreview\":true,\"batchDetailMode\":\"solo\",\"batchWorkspaces\":{\"r2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"msmp44em3oasd\",\"start\":0,\"length\":243,\"frameCount\":243,\"durationSec\":10,\"prompt\":\"subject_definitions:<Subject 1> 是 <Picture 1> 中的红色火焰系兽耳少女，拥有橙色长发、头顶一对带白色绒毛的尖耳、金黄色瞳孔，身穿红色紧身拉链战斗服，外搭一件半落肩的红白相间夹克，腰间系有皮带。summary:[reference generation] 目标视频依据 <Picture 2> 生成一段高燃打斗场景，描绘 <Subject 1> 在狭窄城市街道中与黑化分身进行近身交锋、施展火焰连击，最终以蓄力重击引发球形火核爆发并定格于角色回望的画面。retention_analysis:<Subject 1>（出现于 [Shot 1]、[Shot 2]、[Shot 3]）：fully_preserved - 角色的外貌特征（橙发、兽耳、红瞳）、服装细节（红色紧身衣、半落肩夹克）以及热血桀骜的气质均完整保留。detailed_description:目标视频为动漫风格的高燃动作短片，光影对比强烈，色彩饱和度高，充满速度感与冲击力。[Shot 1] 镜头以低角度快速推近开始，画面位于一条狭窄的城市街道中，两侧是米色与灰色的建筑墙面。<Subject 1>——那位橙色长发、身着红色紧身战斗服的兽耳少女——正侧身闪避，反手一记直拳重重击中前方一个与她外形相同但色调阴暗的黑化身影。拳风接触的瞬间炸开一圈小型火环，地面砖石随之崩裂出蛛网状裂纹，空气中弥漫着高温扭曲的热浪。[Shot 2] 在 00:03.000，镜头切换为环绕视角并伴随高速剪辑节奏。<Subject 1> 发起连续攻势，她的踢击、转身鞭腿和肘击动作轨迹上全部燃起橙红色的烈焰，发丝与衣摆随风剧烈舞动。随着她的高速移动，画面中出现了明显的视觉残影，火焰特效在狭窄的街道空间中疯狂蔓延，照亮了周围的墙壁。[Shot 3] 在 00:07.000，镜头从低角度猛然拉升至俯视广角。<Subject 1> 在空中完成蓄力，随后将全身火焰能量集中于掌心，向地面释放出一记毁灭性的重击。接触点瞬间爆开一颗巨大的球形火核，强烈的冲击波裹挟着火焰向四周扩散，整个街道被热浪笼罩。烟尘散去后，镜头最后定格在 <Subject 1> 身上，她伫立在废墟中央，燃烧的长发飘动，眼神凌厉地回望镜头。overall_soundscape:激烈的拳脚撞击声、火焰燃烧的呼啸声、砖石碎裂声以及空气受热膨胀的低沉轰鸣声贯穿全片。non_diegetic_music:快节奏的电子摇滚配乐，鼓点密集且强劲，配合动作卡点，营造出紧张热血的战斗氛围。\\n\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[{\"index\":0,\"imageFile\":\"agnes_c145dd04da33.png\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"}],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"continuityFromPrev\":false,\"refImageSize\":\"match\",\"audioOverride\":false,\"loras\":[],\"referenceVideo\":{\"videoFile\":\"\",\"fileName\":\"\",\"type\":\"input\",\"subfolder\":\"\"},\"_videoFrameCount\":243,\"previewFps\":24}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":true,\"prompt\":\"\\n\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"t2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"mt9sce7qozsrk\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":false,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"i2v\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"mt9schownt933\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":false,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[]}},\"mixed\":{\"selectedIndex\":0,\"editMode\":\"segment\",\"runSelectEnabled\":false,\"runSelection\":[],\"segments\":[{\"id\":\"muktb1cea6xuw\",\"start\":0,\"length\":124,\"frameCount\":124,\"durationSec\":5,\"prompt\":\"\",\"negativePrompt\":\"\",\"taskType\":\"t2v\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"genImage\":{\"imageFile\":\"\",\"fileName\":\"\"},\"previewFps\":24,\"frameRate\":24,\"refImageSize\":\"match\",\"_videoFrameCount\":124,\"loras\":[]}],\"globalCommon\":{\"commonEnabled\":false,\"commonCollapsed\":true,\"prompt\":\"\",\"refs\":[],\"refAudios\":[],\"refVideos\":[],\"t2vCommon\":{\"enabled\":false,\"collapsed\":false,\"prompt\":\"\"}}}}}",
+        "bd_grp_advanced": "高级采样",
+        "steps": 25,
+        "sampler": "res_multistep",
+        "scheduler": "simple",
+        "shift_video": 12,
+        "shift_audio": 3,
+        "export_source_images": false,
+        "export_pre_face_refine": true,
+        "bd_grp_perf": true,
+        "clear_vram_between_segments": false,
+        "clear_vram_before_refine": true,
+        "clear_vram_before_face_refine": false,
+        "cache_frames_codec": "",
+        "cache_name": "",
+        "clear_vram_before_decode": "",
+        "minimax_director_ui": ""
+      }
+    },
+    {
+      "id": 46,
+      "type": "ManualSigmas",
+      "pos": [
+        -734.9080712859455,
+        427.9385611503744
+      ],
+      "size": [
+        370,
+        100
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "SIGMAS",
+          "type": "SIGMAS",
+          "links": [
+            90
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ManualSigmas",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.2"
+      },
+      "widgets_values": [
+        "1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0"
+      ],
+      "widgets_values_named": {
+        "sigmas": "1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0"
+      }
+    },
+    {
+      "id": 49,
+      "type": "ModelAttentionBackend",
+      "pos": [
+        -256.1217185681784,
+        -392.497038358447
+      ],
+      "size": [
+        270,
+        58
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 92
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            93
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "ModelAttentionBackend",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.2"
+      },
+      "widgets_values": [
+        "comfy kitchen attention"
+      ],
+      "widgets_values_named": {
+        "attention": "comfy kitchen attention"
+      }
+    },
+    {
+      "id": 50,
+      "type": "MiniMaxH3DirectorRelayVSR",
+      "pos": [
+        -1150.4538840377754,
+        2279.7469280238247
+      ],
+      "size": [
+        302.9478515625,
+        246
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 97
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 98
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vsr",
+          "type": "MMX_DIR_VSR",
+          "links": [
+            100
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "MiniMaxH3DirectorRelayVSR",
+        "cnr_id": "minimax-h3-director",
+        "ver": "85c66f59d6b13bec71324271258fcae07a2a5898"
+      },
+      "widgets_values": [
+        60789393598959,
+        "randomize",
+        1,
+        1,
+        "euler",
+        "simple",
+        1,
+        1
+      ],
+      "widgets_values_named": {
+        "seed": 60789393598959,
+        "control_after_generate": "randomize",
+        "steps": 1,
+        "cfg": 1,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "denoise": 1,
+        "detail": 1
+      }
+    },
+    {
+      "id": 51,
+      "type": "UNETLoader",
+      "pos": [
+        -1767.915973256721,
+        2287.228996464564
+      ],
+      "size": [
+        420,
+        82
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            97
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "UNETLoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.2",
+        "models": [
+          {
+            "name": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/RelayVSR/resolve/main/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+            "directory": "diffusion_models"
+          }
+        ]
+      },
+      "widgets_values": [
+        "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      },
+      "color": "#223",
+      "bgcolor": "#335"
+    },
+    {
+      "id": 52,
+      "type": "VAELoader",
+      "pos": [
+        -1761.7834227036535,
+        2454.466330223225
+      ],
+      "size": [
+        416.0616892926638,
+        62.573757290024105
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            98
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAELoader",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.2",
+        "models": [
+          {
+            "name": "relayvsr_flash_vae_x2_fp32.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/RelayVSR/resolve/main/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+            "directory": "vae"
+          }
+        ]
+      },
+      "widgets_values": [
+        "relayvsr_flash_vae_x2_fp32.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "relayvsr_flash_vae_x2_fp32.safetensors"
+      },
+      "color": "#322",
+      "bgcolor": "#533"
+    }
+  ],
+  "links": [
+    [
+      13,
+      4,
+      0,
+      12,
+      2,
+      "VAE"
+    ],
+    [
+      15,
+      3,
+      0,
+      12,
+      1,
+      "VAE"
+    ],
+    [
+      16,
+      2,
+      0,
+      12,
+      3,
+      "CLIP"
+    ],
+    [
+      17,
+      12,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      18,
+      12,
+      1,
+      6,
+      1,
+      "AUDIO"
+    ],
+    [
+      19,
+      12,
+      2,
+      6,
+      2,
+      "FLOAT"
+    ],
+    [
+      20,
+      12,
+      5,
+      8,
+      0,
+      "STRING"
+    ],
+    [
+      24,
+      1,
+      0,
+      16,
+      0,
+      "MODEL"
+    ],
+    [
+      29,
+      12,
+      1,
+      19,
+      1,
+      "AUDIO"
+    ],
+    [
+      30,
+      12,
+      2,
+      19,
+      2,
+      "FLOAT"
+    ],
+    [
+      32,
+      12,
+      6,
+      19,
+      0,
+      "IMAGE"
+    ],
+    [
+      57,
+      30,
+      0,
+      31,
+      0,
+      "MODEL"
+    ],
+    [
+      60,
+      23,
+      0,
+      32,
+      0,
+      "MODEL"
+    ],
+    [
+      61,
+      32,
+      0,
+      30,
+      0,
+      "MODEL"
+    ],
+    [
+      63,
+      31,
+      0,
+      33,
+      0,
+      "MODEL"
+    ],
+    [
+      76,
+      12,
+      7,
+      41,
+      0,
+      "IMAGE"
+    ],
+    [
+      77,
+      12,
+      1,
+      41,
+      1,
+      "AUDIO"
+    ],
+    [
+      78,
+      12,
+      2,
+      41,
+      2,
+      "FLOAT"
+    ],
+    [
+      86,
+      31,
+      0,
+      45,
+      0,
+      "MODEL"
+    ],
+    [
+      87,
+      33,
+      0,
+      45,
+      1,
+      "SIGMAS"
+    ],
+    [
+      90,
+      46,
+      0,
+      12,
+      10,
+      "SIGMAS"
+    ],
+    [
+      92,
+      16,
+      0,
+      49,
+      0,
+      "MODEL"
+    ],
+    [
+      93,
+      49,
+      0,
+      12,
+      0,
+      "MODEL"
+    ],
+    [
+      97,
+      51,
+      0,
+      50,
+      0,
+      "MODEL"
+    ],
+    [
+      98,
+      52,
+      0,
+      50,
+      1,
+      "VAE"
+    ],
+    [
+      99,
+      45,
+      0,
+      12,
+      8,
+      "MMX_DIR_REFINE"
+    ],
+    [
+      100,
+      50,
+      0,
+      12,
+      11,
+      "MMX_DIR_VSR"
+    ],
+    [
+      101,
+      43,
+      0,
+      12,
+      7,
+      "MMX_DIR_SELFLIFT"
+    ],
+    [
+      102,
+      40,
+      0,
+      12,
+      9,
+      "MMX_DIR_FACE_REFINE"
+    ],
+    [
+      75,
+      41,
+      0,
+      42,
+      0,
+      "VIDEO"
+    ],
+    [
+      31,
+      19,
+      0,
+      20,
+      0,
+      "VIDEO"
+    ],
+    [
+      9,
+      6,
+      0,
+      7,
+      0,
+      "VIDEO"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "模型加载 (MiniMax H3)",
+      "bounding": [
+        -1150.1159602449002,
+        -516.430606511772,
+        440,
+        560
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "MiniMax H3 Director",
+      "bounding": [
+        -355.15314150548255,
+        24.7159676353453,
+        1120,
+        960
+      ],
+      "color": "#8A8",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "输出（最终）",
+      "bounding": [
+        1184.8809115060349,
+        77.64166417196422,
+        979.6079388786538,
+        764.7058823529408
+      ],
+      "color": "#b58",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "二采模块（用就开启，不用可以关掉）",
+      "bounding": [
+        -1852.857609198365,
+        746.9769265974425,
+        1081.0900376263137,
+        631.9370964498981
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "输出（一采）",
+      "bounding": [
+        2325.8974892087836,
+        77.53607587736037,
+        979.6079388786538,
+        764.7058823529408
+      ],
+      "color": "#b58",
+      "flags": {}
+    },
+    {
+      "id": 7,
+      "title": "脸部修复模块（针对于远景小脸崩坏的修复，需要时可打开）",
+      "bounding": [
+        -1851.801646463034,
+        1424.6076100294197,
+        1081.0900376263137,
+        631.9370964498981
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 8,
+      "title": "输出（脸部修复前的结果，打开脸部修复和输出修脸前才有）",
+      "bounding": [
+        3367.0994097524435,
+        84.41245727872325,
+        995.5294117646818,
+        762.5882352941173
+      ],
+      "color": "#b58",
+      "flags": {}
+    },
+    {
+      "id": 9,
+      "title": "Pika加速（注意ref2va和fl2va要切换对应的lora模型）",
+      "bounding": [
+        -639.4099616321672,
+        -497.48351809278125,
+        696.8626780790273,
+        222.74509026022088
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 10,
+      "title": "Selflift采样",
+      "bounding": [
+        -1854.2836977014354,
+        81.23591486018798,
+        1081.0900376263137,
+        631.9370964498981
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 11,
+      "title": "Relay VSR 视频高清放大",
+      "bounding": [
+        -1838.2300414995973,
+        2131.0978931778704,
+        1057.7959199792588,
+        460.2508745979062
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "frontendVersion": "1.59.6",
+    "note": "MiniMax H3 Director · t2v",
+    "ds": {
+      "scale": 0.7024793388431042,
+      "offset": [
+        1704.78932378107,
+        315.50141021016566
+      ]
+    },
+    "ue_links": []
+  },
+  "version": 0.4
+}

@@ -169,6 +169,28 @@ CAPS = {
         "sequential": False, "seed": True, "png": False,
         "can_t2i": True, "can_edit": True, "negative_prompt": False,
     },
+
+
+
+
+
+
+
+
+    "comfyui-qwen-image": {
+        "tiers": ["2K", "4K", "8K"],
+        "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
+        "max_ref_images": 16, "seed": True,
+        "can_t2i": True, "can_edit": True,
+    },
+
+
+    "comfyui-qwen-image-turbo": {
+        "tiers": ["2K", "4K", "8K"],
+        "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
+        "max_ref_images": 16, "seed": True,
+        "can_t2i": True, "can_edit": True,
+    },
 }
 
 
@@ -189,6 +211,11 @@ FALLBACK_CAPS = {
             "max_ref_images": 3,
             "sequential": False, "seed": True, "png": False,
             "can_t2i": True, "can_edit": True, "negative_prompt": False},
+
+    "comfyui": {"tiers": ["2K", "4K", "8K"],
+                "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
+                "max_ref_images": 16, "seed": True,
+                "can_t2i": True, "can_edit": True},
 }
 
 
@@ -196,7 +223,7 @@ FALLBACK_CAPS = {
 
 
 
-_MODEL_PREFIX_PROVIDER = (("Qwen/", "ms"), ("qwen-image-", "wan"))
+_MODEL_PREFIX_PROVIDER = (("comfyui-", "comfyui"), ("Qwen/", "ms"), ("qwen-image-", "wan"))
 
 MODEL_PROVIDER = {}
 for _m in CAPS:
@@ -394,6 +421,11 @@ IMAGE_PROVIDERS = (
 
 
     {"key": "agnes", "label": "Agnes", "patch_mask": False},
+
+
+
+
+    {"key": "comfyui", "label": "自建 ComfyUI · Qwen 图片", "patch_mask": True},
 )
 IMAGE_PROVIDER_ORDER = tuple(p["key"] for p in IMAGE_PROVIDERS)
 IMAGE_PROVIDER_LABELS = {p["key"]: p["label"] for p in IMAGE_PROVIDERS}
@@ -761,6 +793,13 @@ def size_options_for(model, provider=None):
     c = caps_for(model, provider)
     prov = MODEL_PROVIDER.get(model, provider)
     rule = PROVIDERS.get(prov, {}).get("size_rule", "tier_string")
+
+
+
+    if prov == "comfyui":
+        tiers = list(c.get("tiers") or ["2K", "4K"])
+        return {r: [{"v": t, "s": t} for t in tiers]
+                for r in (c.get("ratios") or IMAGE_RATIOS)}
     out = {}
     for ratio in IMAGE_RATIOS:
         items = []
@@ -796,6 +835,9 @@ def preview_size(model, ratio, src_size=None, provider=None):
     
     c = caps_for(model, provider)
     prov = MODEL_PROVIDER.get(model, provider)
+
+    if prov == "comfyui":
+        return str((c.get("tiers") or ["2K"])[0])
     rule = PROVIDERS.get(prov, {}).get("size_rule", "tier_string")
     tier = None
     if rule == "edge_range" and c.get("size_policy") != "fill_max":

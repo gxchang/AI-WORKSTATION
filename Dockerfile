@@ -17,4 +17,4 @@ ENV PORT=7860 \
     PUBLIC_BASE_URL=https://gxchang-ai-workstation.ms.show
 EXPOSE 7860
 
-CMD ["python", "server.py"]
+CMD ["python", "-m", "server"]

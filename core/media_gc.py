@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-_ROOT = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 
@@ -240,7 +240,7 @@ def _forget_index(name):
     try:
         if _ROOT not in sys.path:
             sys.path.insert(0, _ROOT)
-        import asset_index
+        from core import asset_index
         asset_index.forget(name=name)
     except Exception as e:
         print(f"[warn] media_gc 清 asset_index 失败（{name}）：{e}")

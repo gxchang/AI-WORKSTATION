@@ -292,17 +292,19 @@ VIDEO_MODEL_LIMITS = {
                  "note": "1 = 放大后精修 1 次；每多 1 次 = 多 1 次同分辨率精修"},
                 {"key": "steps", "label": "二采步数", "type": "number",
                  "min": 1, "max": 30, "step": 1, "default": 3},
+
+
                 {"key": "denoise", "label": "重绘幅度", "type": "number",
-                 "min": 0.05, "max": 0.6, "step": 0.05, "default": 0.25},
+                 "min": 0.05, "max": 1.0, "step": 0.05, "default": 0.6},
             ],
             "default": {"mode": "upscale", "mp": 1.0, "passes": 1, "steps": 3,
-                        "denoise": 0.25, "upscale_method": "lanczos"},
+                        "denoise": 0.6, "upscale_method": "lanczos"},
 
             "modes": ["refine", "upscale", "latent_upscale"],
             "mp_choices": [1.0, 1.8, 2.0],
             "passes_choices": [1, 2, 3],
             "steps_choices": [3, 6, 10],
-            "denoise_choices": [0.2, 0.25, 0.4],
+            "denoise_choices": [0.2, 0.6, 1.0],
         },
         "post_face": {
             "via": "workflow",
@@ -363,7 +365,7 @@ VIDEO_MODEL_LIMITS = {
         "refine_steps_default": 3, "refine_steps_range": [1, 30],
         "face_steps_default": 8, "face_steps_range": [1, 30],
         "face_denoise_default": 0.4,
-        "refine_denoise_default": 0.25,
+        "refine_denoise_default": 0.6,
 
         "base_unet_task": "ref2va",
         "refine_unet_task": "fl2va",
@@ -1774,7 +1776,7 @@ def submit(payload, timeout=(10, 600)):
 
     key = str(api_key() or "").strip()
     if not key:
-        return None, "RunningHub 未配置 API Key。"
+        return None, "生成服务未配置 API Key。"
     body = dict(payload)
     body["apiKey"] = key
     base = str(get("base_url") or BASE_URL).rstrip("/")
@@ -1782,13 +1784,13 @@ def submit(payload, timeout=(10, 600)):
         resp = requests.post(f"{base}/task/openapi/create", json=body,
                              headers={"Content-Type": "application/json"}, timeout=timeout)
     except requests.RequestException as e:
-        return None, f"请求 RunningHub 失败：{e}"
+        return None, f"请求生成服务失败：{e}"
     try:
         out = resp.json()
     except Exception:
-        return None, f"无法解析 RunningHub 响应：{resp.text[:200]}"
+        return None, f"无法解析生成服务响应：{resp.text[:200]}"
     if resp.status_code != 200:
-        return None, f"RunningHub 拒绝请求（{resp.status_code}）：{str(out)[:200]}"
+        return None, f"生成服务拒绝请求（{resp.status_code}）：{str(out)[:200]}"
     return out, None
 
 
@@ -1802,11 +1804,11 @@ def poll_status(task_id, timeout=30):
                              json={"apiKey": api_key(), "taskId": str(task_id).strip()},
                              headers={"Content-Type": "application/json"}, timeout=timeout)
     except requests.RequestException as e:
-        return None, f"RunningHub 查询失败：{e}"
+        return None, f"生成服务查询失败：{e}"
     try:
         body = resp.json()
     except Exception:
-        return None, f"RunningHub 状态响应无法解析（{resp.status_code}）：{resp.text[:200]}"
+        return None, f"生成服务状态响应无法解析（{resp.status_code}）：{resp.text[:200]}"
     _msg = str(body.get("msg") or "") if isinstance(body, dict) else ""
     _code = str(body.get("code") or "") if isinstance(body, dict) else ""
     _bad = (resp.status_code != 200) or (_code not in ("0", "200", "")) or ("APIKEY_TASK_STATUS_ERROR" in _msg)
@@ -1824,10 +1826,10 @@ def poll_status(task_id, timeout=30):
             if r2.status_code == 200 and isinstance(b2, dict) and b2.get("status"):
                 print(f"[runninghub] v2/query 命中：{str(b2)[:200]}")
                 return b2, None
-            return None, (f"RunningHub 查不到任务（旧族 {resp.status_code}/{_code} {_msg[:80]}；"
+            return None, (f"生成服务查不到任务（旧族 {resp.status_code}/{_code} {_msg[:80]}；"
                           f"新族 {r2.status_code} {str(b2)[:120]}）key={key_fp()}")
         except requests.RequestException as e:
-            return None, f"RunningHub 状态查询失败：{e}（key={key_fp()}）"
+            return None, f"生成服务状态查询失败：{e}（key={key_fp()}）"
     return body, None
 
 
@@ -1837,7 +1839,7 @@ def fetch_account(key=None, base_url=None, timeout=20):
 
     key = str(key or api_key() or "").strip()
     if not key:
-        return None, "RunningHub 未配置 API Key。"
+        return None, "生成服务未配置 API Key。"
     base = str(base_url or get("base_url") or BASE_URL).rstrip("/")
     try:
         r = requests.post(f"{base}/uc/openapi/accountStatus",
@@ -1867,7 +1869,7 @@ def cancel(task_id, timeout=20):
     import requests
     key = str(api_key() or "").strip()
     if not key:
-        return False, "RunningHub 未配置 API Key。"
+        return False, "生成服务未配置 API Key。"
     base = str(get("base_url") or BASE_URL).rstrip("/")
     try:
         r = requests.post(f"{base}/task/openapi/cancel",
@@ -1893,7 +1895,7 @@ def fetch_workflow_json(workflow_id=None, timeout=30):
     import requests
     key = api_key()
     if not key:
-        return None, "RunningHub 未配置 API Key。"
+        return None, "生成服务未配置 API Key。"
     base = str(get("base_url") or BASE_URL).rstrip("/")
     wid = str(workflow_id or get("workflow_id") or WORKFLOW_ID)
     for method in ("post", "get"):

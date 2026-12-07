@@ -5,7 +5,7 @@ import sqlite3
 import hashlib
 import time
 
-_ROOT = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DATA_DIR = os.path.join(_ROOT, "data")
 
 
@@ -16,11 +16,8 @@ _DB_PATH = os.getenv("APP_DB_PATH") or os.path.join(_DATA_DIR, "app.db")
 _CHUNK = 1 << 20
 
 
-def _conn():
+def ensure_table(con):
     
-    os.makedirs(_DATA_DIR, exist_ok=True)
-    con = sqlite3.connect(_DB_PATH, timeout=30)
-    con.row_factory = sqlite3.Row
     con.execute(
         """CREATE TABLE IF NOT EXISTS asset_content(
                hash       TEXT PRIMARY KEY,
@@ -32,6 +29,14 @@ def _conn():
            )"""
     )
     con.execute("CREATE INDEX IF NOT EXISTS idx_asset_content_ext ON asset_content(ext)")
+
+
+def _conn():
+    
+    os.makedirs(_DATA_DIR, exist_ok=True)
+    con = sqlite3.connect(_DB_PATH, timeout=30)
+    con.row_factory = sqlite3.Row
+    ensure_table(con)
     return con
 
 
@@ -52,34 +57,41 @@ def content_hash(fs):
     return h.hexdigest()
 
 
-def find_by_hash(h):
+def find_by_hash(h, con=None):
     
     if not h:
         return None
-    con = _conn()
+    own = con is None
+    if own:
+        con = _conn()
     try:
         row = con.execute(
             "SELECT name, url, size FROM asset_content WHERE hash=?", (h,)
         ).fetchone()
         return dict(row) if row else None
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
-def remember(h, name, url, size, ext):
+def remember(h, name, url, size, ext, con=None):
     
     if not h or not name:
         return
-    con = _conn()
+    own = con is None
+    if own:
+        con = _conn()
     try:
         con.execute(
             "INSERT OR IGNORE INTO asset_content(hash,name,url,size,ext,created_at)"
             " VALUES(?,?,?,?,?,?)",
             (h, name, url, size, (ext or "").lower(), time.time()),
         )
-        con.commit()
+        if own:
+            con.commit()
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
 def forget(name=None, url=None, hash_=None):

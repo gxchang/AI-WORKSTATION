@@ -5,10 +5,10 @@ title AI WORKSTATION
 
 set "HERE=%~dp0"
 set "ROOT="
-if exist "%HERE%server.py" set "ROOT=%HERE%"
-if not defined ROOT if exist "%HERE%..\server.py" for %%I in ("%HERE%..") do set "ROOT=%%~fI"
+if exist "%HERE%server\__main__.py" set "ROOT=%HERE%"
+if not defined ROOT if exist "%HERE%..\server\__main__.py" for %%I in ("%HERE%..") do set "ROOT=%%~fI"
 if not defined ROOT (
-  echo [ERROR] server.py was not found next to this script or one level up.
+  echo [ERROR] server\__main__.py was not found next to this script or one level up.
   pause
   exit /b 1
 )
@@ -203,7 +203,7 @@ if exist "%FFTMP%" rmdir /s /q "%FFTMP%" >nul 2>nul
 :start_server
 if not exist "data" mkdir "data"
 echo [5/5] Starting service on port %PORT% ...
-start "AI WORKSTATION server" /D "%ROOT%" "%PYBIN%" server.py
+start "AI WORKSTATION server" /D "%ROOT%" "%PYBIN%" -m server
 
 set /a TRIES=0
 :wait

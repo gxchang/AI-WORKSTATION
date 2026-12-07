@@ -162,9 +162,12 @@ CHOICE_ALLOWED = {
 
 
 
-    "video": ("agnes", "ark", "wan"),
-    "image": ("agnes", "ark", "ms", "wan"),
-    "tts":   ("openrouter", "mimo", "wan"),
+
+    "video": ("agnes", "ark", "wan", "comfyui"),
+
+    "image": ("agnes", "ark", "ms", "wan", "comfyui"),
+
+    "tts":   ("openrouter", "mimo", "wan", "comfyui"),
 
     "llm":   ("agnes", "ms", "custom", "wan"),
 }

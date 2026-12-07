@@ -3,7 +3,7 @@
 import os
 import shutil
 
-_ROOT = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 _EXE = {"ffmpeg": "ffmpeg.exe", "ffprobe": "ffprobe.exe"}
 _CACHE = {}

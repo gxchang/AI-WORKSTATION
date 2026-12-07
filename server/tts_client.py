@@ -8,9 +8,11 @@ import os
 import re
 import sqlite3
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
+import urllib.request
 
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -64,7 +66,7 @@ _LOCK = threading.RLock()
 
 
 
-import media_tools as _mt
+from core import media_tools as _mt
 
 
 
@@ -77,6 +79,12 @@ try:
     from . import tts_models as _tmodels
 except ImportError:
     import tts_models as _tmodels
+
+
+try:
+    from . import comfyui_provider as _xprov
+except ImportError:
+    import comfyui_provider as _xprov
 
 
 class TtsError(Exception):
@@ -152,6 +160,17 @@ def init_audio_db():
 
 
                 "ALTER TABLE jobs ADD COLUMN ref_paths TEXT DEFAULT '[]'",
+
+
+                "ALTER TABLE jobs ADD COLUMN sample_rate TEXT DEFAULT ''",
+
+
+
+
+                "ALTER TABLE jobs ADD COLUMN language TEXT DEFAULT ''",
+
+
+                "ALTER TABLE jobs ADD COLUMN comfy_phase TEXT DEFAULT ''",
             ):
                 try:
                     conn.execute(_sql)
@@ -172,6 +191,8 @@ def init_audio_db():
                     voice_desc TEXT DEFAULT '',                  -- 专业模式「音色描述」（→ user，不出声）
                     preset_voice TEXT DEFAULT '',                -- 厂商预置音色 id（官方配音；无本地文件）
                     count      INTEGER DEFAULT 2,
+                    sample_rate TEXT DEFAULT '',                 -- ComfyUI Qwen3-TTS 采样率档（24KHz/48KHz）
+                    language   TEXT DEFAULT '',                  -- ComfyUI Qwen3-TTS 语种（Auto + 官方 10 种）
                     status     TEXT DEFAULT 'processing',        -- processing | completed | failed
                     candidates TEXT DEFAULT '[]',                 -- JSON 数组
                     errors     TEXT DEFAULT '[]',                 -- JSON 数组
@@ -724,15 +745,104 @@ def preview_enrolled_voice(voice_id, model_id=""):
     return data
 
 
+def _comfyui_synthesize(text, model_id="", preset_voice="", voice_desc="",
+                        reference_paths=None, sample_rate="", language="", cfg=None,
+                        on_phase=None):
+    
+    base = str((cfg or {}).get("base_url") or "").strip()
+    if not base:
+        raise TtsError("尚未配置 ComfyUI 服务地址。请在「服务商设置 → ComfyUI」填入地址。",
+                       code="no_key")
+
+    ref_name = ""
+    refs = [p for p in (reference_paths or []) if p]
+    if refs:
+        try:
+            local = abs_path(refs[0])
+            if not os.path.isfile(local):
+                raise TtsError("参考音频文件不存在：%s" % refs[0], code="bad_reference")
+            ref_name = _xprov.upload_audio(local)
+        except TtsError:
+            raise
+        except Exception as e:
+            raise TtsError("参考音频上传 ComfyUI 失败：%s" % e, code="bad_reference")
+    wf = _xprov.build_audio_workflow(
+        text=text, model_id=model_id, ref_name=ref_name,
+        preset_voice=preset_voice, voice_desc=voice_desc,
+        sample_rate=sample_rate or "24KHz", language=language or "Auto")
+    try:
+        pid = _xprov.submit(wf)
+    except Exception as e:
+        raise TtsError("ComfyUI 提交失败：%s" % e, code="unreachable")
+
+    deadline = time.time() + 600
+    while True:
+        try:
+            st = _xprov.poll_status(pid, timeout=60)
+        except Exception as e:
+            raise TtsError("ComfyUI 状态查询失败：%s" % e, code="unreachable")
+        s = str(st.get("status") or "")
+
+
+        if on_phase:
+            try:
+                on_phase(st.get("phase") or "running")
+            except Exception:
+                pass
+        if s == "succeeded":
+            items = _xprov.parse_audio_outputs(st.get("outputs") or {})
+            if not items:
+                raise TtsError("ComfyUI 已合成但未找到音频产物。", code="error")
+            try:
+                req = urllib.request.Request(_xprov.view_url(items[0]))
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    wav = r.read()
+            except Exception as e:
+                raise TtsError("ComfyUI 音频读取失败：%s" % e, code="unreachable")
+
+
+
+
+            fd, twav = tempfile.mkstemp(suffix=".wav", prefix="comfyui_")
+            try:
+                os.write(fd, wav)
+                os.close(fd)
+                mp3 = _adapters._ffmpeg_to_mp3(twav, "128k")
+            except Exception:
+                mp3 = None
+            finally:
+                try:
+                    os.remove(twav)
+                except Exception:
+                    pass
+            return {"data": mp3 or wav, "text": ""}
+        if s == "error":
+            raise TtsError(st.get("error") or "ComfyUI 执行失败。", code="bad_request")
+        if time.time() >= deadline:
+            raise TtsError("ComfyUI 合成超时（10 分钟）。", code="unreachable")
+        time.sleep(2)
+
+
 def synthesize(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path="",
                model_id="", cfg=None, optimize_text_preview=None, voice_desc="", preset_voice="",
-               reference_data_urls=None):
+               reference_data_urls=None, sample_rate="", reference_paths=None, language="",
+               on_phase=None):
     
     text = (text or "").strip()
     if not text:
         raise TtsError("请输入要合成的文字。", code="empty_text")
     cfg = cfg or cfg_now()
     mid = resolve_model(cfg, model_id)
+
+
+
+    if str(cfg.get("provider") or "") == "comfyui":
+        return _comfyui_synthesize(
+            text=text, model_id=mid,
+            preset_voice=(preset_voice or "").strip(), voice_desc=(voice_desc or "").strip(),
+            reference_paths=reference_paths or ([reference_path] if reference_path else []),
+            sample_rate=sample_rate or "", language=language or "", cfg=cfg,
+            on_phase=on_phase)
     intent = {
         "provider": cfg["provider"],
         "base_url": cfg["base_url"],
@@ -809,11 +919,14 @@ def optimize_preview(text, model_id="", cfg=None):
 
 def synthesize_candidate(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path="",
                          model_id="", cfg=None, optimize_text_preview=None, voice_desc="",
-                         preset_voice="", reference_data_urls=None):
+                         preset_voice="", reference_data_urls=None, sample_rate="",
+                         reference_paths=None, language="", on_phase=None):
     
     res = synthesize(text, speed, reference_data_url, reference_path, model_id,
                      cfg=cfg, optimize_text_preview=optimize_text_preview, voice_desc=voice_desc,
-                     preset_voice=preset_voice, reference_data_urls=reference_data_urls)
+                     preset_voice=preset_voice, reference_data_urls=reference_data_urls,
+                     sample_rate=sample_rate, reference_paths=reference_paths,
+                     language=language, on_phase=on_phase)
     data = res.get("data") if isinstance(res, dict) else res
     spoken = (res.get("text") or "").strip() if isinstance(res, dict) else ""
     rel = _write_audio(data, "mp3", "tts_out")
@@ -844,6 +957,9 @@ def _job_to_dict(row):
 
 
         "count": row["count"] if "count" in row.keys() else None,
+
+
+        "comfy_phase": (row["comfy_phase"] if "comfy_phase" in row.keys() else "") or "",
         "voice_name": row["voice_name"] or "",
         "ref_path": row["ref_path"] or "",
 
@@ -859,6 +975,8 @@ def _job_to_dict(row):
         "preset_voice": (row["preset_voice"] if "preset_voice" in row.keys() else "") or "",
 
         "origin_view": (row["origin_view"] if "origin_view" in row.keys() else "") or "",
+
+        "sample_rate": (row["sample_rate"] if "sample_rate" in row.keys() else "") or "",
         "status": row["status"] or "processing",
         "candidates": cands,
         "errors": _load(row["errors"]),
@@ -891,7 +1009,7 @@ def _register_reference_asset(rel):
 
 
 def create_job(text, speed=SPEED_DEFAULT, voice_name="", ref_path="", count=2, model_id="", voice_desc="",
-               preset_voice="", origin_view="", ref_paths=None):
+               preset_voice="", origin_view="", ref_paths=None, sample_rate="", language=""):
     
     init_audio_db()
     jid = uuid.uuid4().hex[:12]
@@ -901,13 +1019,14 @@ def create_job(text, speed=SPEED_DEFAULT, voice_name="", ref_path="", count=2, m
         conn = _conn()
         try:
             conn.execute(
-                "INSERT INTO jobs(id,text,speed,voice_name,ref_path,ref_paths,model_id,count,status,candidates,errors,created_at,updated_at,voice_desc,preset_voice,origin_view) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO jobs(id,text,speed,voice_name,ref_path,ref_paths,model_id,count,status,candidates,errors,created_at,updated_at,voice_desc,preset_voice,origin_view,sample_rate,language) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (jid, text, _norm_speed(speed), voice_name or "", ref_path or "",
                  json.dumps(_all_refs, ensure_ascii=False),
                  (model_id or "").strip(), int(count),
                  "processing", "[]", "[]", now, now, (voice_desc or "").strip(),
-                 (preset_voice or "").strip(), (origin_view or "").strip()),
+                 (preset_voice or "").strip(), (origin_view or "").strip(),
+                 (sample_rate or "").strip(), (language or "").strip()),
             )
 
 
@@ -1006,6 +1125,11 @@ def run_job(jid, count=2, optimize_text_preview=None, caps=None):
     cands, errs = [], []
     vdesc = job.get("voice_desc") or ""
     pvoice = job.get("preset_voice") or ""
+    srate = job.get("sample_rate") or ""
+    lang = job.get("language") or ""
+
+
+    ref_rels = [p for p in (_all_ref_paths or []) if p]
     for i in range(max(1, int(count))):
         fatal = False
         try:
@@ -1016,7 +1140,13 @@ def run_job(jid, count=2, optimize_text_preview=None, caps=None):
                                      optimize_text_preview=optimize_text_preview,
                                      voice_desc=vdesc,
                                      preset_voice=pvoice,
-                                     reference_data_urls=ref_data_urls)
+                                     reference_data_urls=ref_data_urls,
+                                     sample_rate=srate,
+                                     language=lang,
+                                     reference_paths=ref_rels,
+
+
+                                     on_phase=lambda ph: update_job(jid, comfy_phase=ph))
             c["index"] = i
             c["voice_name"] = job.get("voice_name") or ""
 

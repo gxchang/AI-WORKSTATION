@@ -1,0 +1,90 @@
+{
+  "id": "aigc-audio-genius-allinone",
+  "revision": 0,
+  "last_node_id": 2,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "AigcStudioAudioGenius",
+      "pos": [
+        60,
+        80
+      ],
+      "size": [
+        540,
+        760
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "AigcStudioAudioGenius"
+      },
+      "widgets_values": [
+        "预置音色",
+        "其实我真的有发现，我是一个特别善于观察别人情绪的人。",
+        "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "Auto",
+        "Vivian",
+        "用特别温柔的语气说",
+        "（不使用）",
+        "",
+        false,
+        "bfloat16",
+        "auto",
+        "sdpa",
+        "关",
+        "speech",
+        50,
+        3.5,
+        42
+      ],
+      "title": "音频生成 · 一体节点"
+    },
+    {
+      "id": 2,
+      "type": "MarkdownNote",
+      "pos": [
+        640,
+        80
+      ],
+      "size": [
+        560,
+        760
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "# 音频生成 · 一体节点\n## 下载模型（不放进 ComfyUI 也能用——首次自动从 HF 下载；想离线/加速就按表放好）\n| 用途 | 下载模型（HuggingFace / ModelScope repo 整目录） | 放置目录 |\n|---|---|---|\n| 预置音色+语气（质量最高） | `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` | `models/checkpoints/qwen_tts/Qwen3-TTS-12Hz-1.7B-CustomVoice/` |\n| 预置音色（无指令控制，省显存） | `Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice` | `models/checkpoints/qwen_tts/Qwen3-TTS-12Hz-0.6B-CustomVoice/` |\n| 文字造音色（唯一支持） | `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` | `models/checkpoints/qwen_tts/Qwen3-TTS-12Hz-1.7B-VoiceDesign/` |\n| 声音克隆（质量更高） | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | `models/checkpoints/qwen_tts/Qwen3-TTS-12Hz-1.7B-Base/` |\n| 声音克隆（更省显存） | `Qwen/Qwen3-TTS-12Hz-0.6B-Base` | `models/checkpoints/qwen_tts/Qwen3-TTS-12Hz-0.6B-Base/` |\n| 48K 超分（可选，约 6GB） | `haoheliu/audiosr_speech` 的 `pytorch_model.bin` | `models/checkpoints/audiosr/pytorch_model.bin` |\n## 安装依赖（音频比图片多一步）\n```bash\npip install -U qwen-tts            # 建议 Python 3.12 独立环境\n\n# 只有开 48K 超分才需要下面这段（audiosr 0.0.7 依赖声明不全，已踩坑，按顺序装）：\npip install --no-deps audiosr      # numpy<=1.23.5 与 Python3.12 冲突，必须 --no-deps\napt-get install -y espeak espeak-ng\npip install --no-deps phonemizer dlinfo torchlibrosa ftfy wcwidth timm einops torchcodec\n```\n**48K 默认关**：上面 audiosr 那一整段都不用装、不 import、不下载 6GB 权重。直接用原生 24kHz 出声。\nTTS 模型目录必须含 `config.json` 节点才认本地权重；不放则首次自动下载。\n\n**只操作这一个节点**，模式、对话组、音色、模型档、精度、48K 全在上面。切模式自动换模型档。\n\n## 对话组（三模式统一形式）\n面板上的对话是**一组一组**的：每组 = 一行台词 + 一项修饰。默认 1 组，点「**＋ 添加一组对话**」逐组增加（**无上限**，一个字也算一句），每组末尾「✕ 删除本组」。修饰项随模式变：\n- **预置音色** → 修饰 = 语气描述（instruct 仅 **1.7B** 有效，0.6B 无指令控制）\n- **文字造音色** → 修饰 = 音色描述（**只有 1.7B-VoiceDesign** 支持）\n- **声音克隆** → 修饰 = 参考音频（下拉选 / 点「⬆ 上传」直接传，至少 3 秒）\n\n多组按官方批量接口一次生成，拼成一条输出、句间静音 0.3 秒；只有 1 组时走原单条逻辑。\n\n## 快速上手\n1. **模式**：切模式自动换模型档；**模式与模型档必须匹配**，选错直接报错。切模式保留台词、清空修饰（语气描述不能当参考音频用）。\n2. **对话组**：填第 1 组台词+修饰就能出声；多角色/多句就点「＋ 添加一组对话」继续加。\n3. **音色**：仅预置音色用，官方 9 个音色；多组时是全局音色。\n4. **语言**：Auto 自动自适应；已知语种显式指定更稳。\n5. **48K 超分**：默认「关」= 原生 24kHz 直出（零 AudioSR 调用）；选「48K」才走 AudioSR，首次需装 audiosr 并下约 6GB 权重。\n\n## 参考音频（克隆档的修饰项）\n- 每组各自选一段参考音频（最少 3 秒），或用该组的「⬆ 上传」按钮直接传。\n- `ref_text`（参考音频逐字转录）：只有**单组克隆**时生效、可提高相似度；多组时服务不了多角色，自动只用声纹。\n- `x_vector_only`（仅声纹）：勾上后只用声纹 embedding，可省转录但质量下降；没填转录时自动走这个模式。多组时固定声纹模式，此开关不生效。\n\n## 输出\n固定 `aigc_` 前缀写 wav，工作台按此识别。原生输出 24kHz 单声道，配音够用。\n"
+      ],
+      "title": "使用说明"
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 1,
+      "offset": [
+        0,
+        0
+      ]
+    }
+  },
+  "version": 0.4
+}

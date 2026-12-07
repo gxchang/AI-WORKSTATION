@@ -397,7 +397,10 @@
 
   
   
-  function _isH3() { return window.__lvVideoProvider === "runninghub"; }
+  function _isH3() {
+    const w = window.__lvVideoProvider;
+    return w === "comfyui" || w === "runninghub";
+  }
   
   document.addEventListener("provider:changed", () => {
     _syncH3JobVis();
@@ -422,29 +425,29 @@
   
   function _h3JobState() {
     return {
-      tier: lv.opts.quality_tier || "hq",
-      instance: lv.opts.instance_tier || "plus",
+      tier: lv.opts.quality_tier || "fast",
       accel: lv.opts.accel === "1",
+      vsr: lv.opts.vsr || {},
       
       
       selflift: lv.opts.selflift || {},
     };
   }
   function _h3JobApply(patch) {
-    if (patch.instance != null) lv.opts.instance_tier = patch.instance;
     if (patch.tier != null) {
       lv.opts.quality_tier = patch.tier;
       lv.opts.accel = (patch.tier === "fast") ? "1" : "";
     } else if (patch.accel != null) {
       lv.opts.accel = patch.accel ? "1" : "";
     }
+    if (patch.vsr != null) lv.opts.vsr = patch.vsr;
     
     if (patch.selflift != null) lv.opts.selflift = patch.selflift;
     saveDraft();
   }
 
   
-  let _paintTier = null, _paintInst = null;
+  let _paintTier = null, _paintVsr = null;
   function _initH3JobParams() {
     const bar = $("lvOpts");
     if (!bar || !window.RhControls || $("lvRhTierSel")) return;
@@ -457,23 +460,26 @@
       return el;
     };
     const elTier = put("lvRhTierSel", "质量档");
-    const elInst = put("lvRhInstSel", "运行设备");
-    
-    
-    if (elInst) elInst.classList.add("lv-seg-inst");
+    const elVsr = put("lvRhVsrSel", "超分");
     window.RhControls.setCap(lv.opts.model);
     
     _paintTier = window.RhControls.mountTier(elTier, _h3JobState, _h3JobApply,
                                              { panelId: "lvRhTierPanel", popClass: _RH_POP });
-    _paintInst = window.RhControls.mountInstance(elInst, _h3JobState, _h3JobApply,
-                                                 { popClass: _RH_POP });
+    if (window.RhControls.mountVsr) {
+      _paintVsr = window.RhControls.mountVsr(elVsr, _h3JobState, _h3JobApply,
+                                             { panelId: "lvRhVsrPanel", popClass: _RH_POP });
+    }
     _syncH3JobVis();
     if (_isH3()) _syncH3JobValues();
   }
   function _syncH3JobVis() {
-    ["lvRhTierSel", "lvRhInstSel"].forEach((id) => {
+    const _lim = (typeof MODEL_LIMITS !== "undefined" && MODEL_LIMITS[lv.opts.model]) || {};
+    ["lvRhTierSel", "lvRhVsrSel"].forEach((id) => {
       const el = $(id);
-      if (el) el.style.display = _isH3() ? "" : "none";
+      if (!el) return;
+      
+      const _on = _isH3() && (id === "lvRhTierSel" || !!_lim.post_vsr);
+      el.style.display = _on ? "" : "none";
     });
     
   }
@@ -481,7 +487,7 @@
     if (!_isH3()) return;
     if (window.RhControls) window.RhControls.setCap(lv.opts.model);   
     if (_paintTier) _paintTier();
-    if (_paintInst) _paintInst();
+    if (_paintVsr) _paintVsr();
   }
 
   
@@ -1030,9 +1036,10 @@
       aspect_ratio: lvOptAspect.value,
       resolution: lvOptRes.value,
       
-      instance_tier: _prev.instance_tier,
       accel: _prev.accel,
       quality_tier: _prev.quality_tier,
+      
+      vsr: _prev.vsr,
       
       seed: _prev.seed,
       selflift: _prev.selflift,
@@ -1952,7 +1959,12 @@
         });
       });
       
+      
+      
+      
+      
       if (_isH3()) {
+       if (!_isHist) {          
         const optBtn = document.createElement("button");
         optBtn.className = "lv-shot-opt";
         optBtn.innerHTML = '<span class="ic ic-spark" aria-hidden="true"></span>';
@@ -1973,8 +1985,10 @@
             optBtn.title = "优化本镜提示词";
             if (snap != null) {
               ed.setTextMixed(snap);
-              s.prompt = ed.getText();
-              saveDraft();
+              const _t = ed.getText();
+              
+              s.prompt = (_t && _t.trim()) ? _t : snap;
+              saveDraftNow();
               setMsg("已撤销本次提示词优化");
             }
             return;
@@ -1999,8 +2013,10 @@
             if (!out) throw new Error("分镜引擎返回空提示词");
             _shotOptSnapSet(_snapKey, text);   
             ed.setTextMixed(out);
-            s.prompt = ed.getText();
-            saveDraft();
+            const _t = ed.getText();
+            
+            s.prompt = (_t && _t.trim()) ? _t : out;
+            saveDraftNow();
             optBtn.dataset.undo = "1";
             optBtn.classList.add("can-undo");
             optBtn.title = "撤销本次提示词优化";
@@ -2009,10 +2025,13 @@
             err("提示词优化失败：" + (ex.message || ex));
           } finally {
             optBtn.dataset.busy = "";
+            
+            optBtn.disabled = false;
             optBtn.classList.remove("busy");
           }
         });
         headActs.appendChild(optBtn);
+       }
       }
       headActs.appendChild(copyBtn);
       if (addBtn) headActs.appendChild(addBtn);   
@@ -2907,24 +2926,6 @@ async function _pickImageForShot(s) {
     
     if (!lvShots.querySelector(".lv-shot.sel")) _prevShowJobState();
     
-    const _costK = $("lvPsCostK"), _costV = $("lvPsCost");
-    if (_costV) {
-      let _point = 0, _coins = 0, _money = 0, _unitP = "", _unitC = "", _unitM = "", _any = false;
-      (lv.segs || []).forEach((s) => {
-        if (s && s.is_continuation) return;          
-        const c = s && s.cost;
-        if (!c) return;
-        if (c.point != null && c.point !== "") { _point += Number(c.point) || 0; _unitP = c.point_unit || _unitP; _any = true; }
-        if (c.coins != null && c.coins !== "") { _coins += Number(c.coins) || 0; _unitC = c.coins_unit || _unitC; _any = true; }
-        if (c.money != null && c.money !== "") { _money += Number(c.money) || 0; _unitM = c.money_unit || _unitM; _any = true; }
-      });
-      const _txt = _costText({ point: _any && _point ? _point : null,
-                               coins: _coins, money: _any && _money ? _money : null,
-                               point_unit: _unitP, coins_unit: _unitC, money_unit: _unitM });
-      if (_costK) _costK.hidden = !_any;
-      _costV.hidden = !_any;
-      _costV.textContent = _any ? _txt : "—";
-    }
     const bar = $("lvPsBar");
     if (bar) bar.style.width = pct + "%";
     
@@ -2961,26 +2962,7 @@ async function _pickImageForShot(s) {
   }
 
   
-  function _costText(cost) {
-    if (!cost || (cost.point == null && cost.coins == null && cost.money == null)) return "";
-    const _ent = !!(window.__rhAccount
-      && String(window.__rhAccount.api_type || "NORMAL").toUpperCase() !== "NORMAL");
-    const pu = cost.point_unit || "", cu = cost.coins_unit || "", mu = cost.money_unit || "";
-    const _hasPoint = cost.point != null && cost.point !== "";
-    const _hasCoins = cost.coins != null && cost.coins !== "";
-    const _hasMoney = cost.money != null && cost.money !== "";
-    
-    
-    if (_hasPoint) return Number(Number(cost.point).toFixed(3)) + " " + pu;
-    if (_ent && _hasMoney) return mu + Number(cost.money).toFixed(2);
-    if (_hasCoins) return String(cost.coins) + " " + cu;
-    if (_hasMoney) return mu + Number(cost.money).toFixed(2);
-    return "";
-  }
-
-  
-  const _TIER_T = { fast: "快速（6步）", hq: "标准（20步）", hq25: "精细（25步）" };
-  const _INST_T = { default: "Default", plus: "Plus", ultra: "Ultra" };
+  const _TIER_T = { fast: "快速（6步）", hq25: "标准（25步）", hq: "标准（20步）" };
   const _REFINE_MODE = { refine: "仅精修", upscale: "放大+精修", latent_upscale: "仅放大" };
   function _objVal(v) {
     if (!v) return null;
@@ -2993,14 +2975,19 @@ async function _pickImageForShot(s) {
     if (m) return /h3/i.test(m);
     return _isH3();
   }
-  function _h3JobMetaRows(s) {
+  function _h3JobMetaRows(s, jobSrc) {
     
     if (!_h3MetaWanted(s)) return [];
-    const gp = lv.opts || {};
+    
+    const gp = jobSrc || lv.opts || {};
     const rows = [];
-    if (gp.instance_tier) rows.push(["运行档位", _INST_T[String(gp.instance_tier).toLowerCase()] || gp.instance_tier]);
     if (gp.quality_tier) rows.push(["质量档", _TIER_T[gp.quality_tier] || gp.quality_tier]);
     if ("accel" in gp) rows.push(["Lora加速", (gp.accel === true || String(gp.accel) === "1") ? "开" : "关"]);
+    const _vsr = _objVal(gp.vsr);
+    if (_vsr) {
+      const _m = (_vsr && _vsr.model) || "";
+      rows.push(["超分", ({off:"关", x2:"2X", x4:"4X"})[_m] || _m || "关"]);
+    }
     return rows;
   }
   function _h3SegMetaRows(s) {
@@ -3024,15 +3011,11 @@ async function _pickImageForShot(s) {
 
   
   function _fillShotStatusLine(st, s) {
+    
     let durTxt = "";
-    if (s.started_at) {
-      
-      const _endAt = s.finished_at || s.updated_at;
-      if (s.status === "completed" && _endAt) durTxt = " · 耗时" + _fmtDur(_endAt - s.started_at);
-      else if (s.status === "processing") durTxt = " · 已" + _fmtDur(Date.now() / 1000 - s.started_at);
-    }
     
     const _ss = s.state || {};
+    durTxt = _ss.duration_text || "";
     st.className = "lv-shot-st st-" + (_ss.phase || s.status || "pending");
     let html = `<span class="st-dot"></span><span class="st-txt">${_esc(_ss.label || "—")}${durTxt}</span>`;
     if (s.status === "failed" || s.status === "cancelled" || _ss.skipped) {
@@ -3052,11 +3035,9 @@ async function _pickImageForShot(s) {
       
       
       
-      const _costT = s.is_continuation ? "" : _costText(s.cost);
       html += `<span class="st-thumb" data-seg="${s.seg_no}" title="点击在右侧预览本段成片">
                 <img src="${API}/api/jobs/${lv.jobId}/segment/${s.seg_no}/thumb?v=${_tv}" alt="" onerror="this.parentNode.classList.add('noimg');this.remove()">
               </span>`
-              + (_costT ? `<span class="st-cost" title="本次任务消耗（整组续接合计一笔）">本次 ${_esc(_costT)}</span>` : "")
               + `<button class="st-view" type="button" data-seg="${s.seg_no}">预览本段</button>`;
     }
     st.innerHTML = html;
@@ -3353,7 +3334,11 @@ async function _pickImageForShot(s) {
       _prevShowJobState();
       return;
     }
-    if (lvPrevSec) lvPrevSec.textContent = "本段时长：" + (s.seconds || 5) + "s";
+    
+    const _vi = parseInt((lv.segVer || {})[n], 10) || 0;
+    const _ver = _vi > 0 ? _verOf(n, _vi) : null;
+    const _jobSrc = Object.assign({}, lv.opts || {}, (_ver && _ver.job_opts) || {});
+    if (lvPrevSec) lvPrevSec.textContent = "本段时长：" + ((_ver && _ver.seconds) || s.seconds || 5) + "s";
     if (lvPrevStatus) {
       lvPrevStatus.textContent = "状态：" + _statusCN(s);
       lvPrevStatus.className = "lv-prev-status s-" + _statusKey(s);
@@ -3361,11 +3346,15 @@ async function _pickImageForShot(s) {
     if (lvPrevMeta) {
       const pick = (...vs) => { for (const v of vs) { const t = (v == null ? "" : String(v)).trim(); if (t) return t; } return "—"; };
       const model = pick(s.model, lv.opts && lv.opts.model);
-      const aspect = pick(s.aspect_ratio, lv.opts && lv.opts.aspect_ratio);
-      const res = pick(s.resolution, lv.opts && lv.opts.resolution);
+      const aspect = pick(_ver && _ver.aspect_ratio, s.aspect_ratio, lv.opts && lv.opts.aspect_ratio);
+      const res = pick(_ver && _ver.resolution, s.resolution, lv.opts && lv.opts.resolution);
       const fmt = (k, v) => '<span class="m"><b>' + k + '：</b>' + _esc(v) + '</span>';
       let _extra = [];
-      try { _extra = _h3JobMetaRows(s).concat(_h3SegMetaRows(s)); } catch (e) { _extra = []; }
+      try {
+        
+        _extra = _h3JobMetaRows(s, _jobSrc).concat(
+          _h3SegMetaRows(_ver || s, _jobSrc));
+      } catch (e) { _extra = []; }
       lvPrevMeta.innerHTML = fmt("模型", model) + fmt("画幅", aspect) + fmt("分辨率", res) + _extra.map((r) => fmt(r[0], r[1])).join("");
     }
     if (lvPrevCap) lvPrevCap.textContent = "";

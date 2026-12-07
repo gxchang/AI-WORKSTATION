@@ -141,7 +141,7 @@ footer{border-top:1px solid var(--line);margin-top:36px;padding-top:18px;color:v
 <ol class="step">
   <li><strong>启动。</strong>下载解压后，双击根目录的 <code>start.bat</code>（macOS / Linux 用 <code>start.sh</code>）——
   它会自己检查 Python、首次运行装好依赖、把 ffmpeg 配到项目内的 <code>bin/</code> 目录，然后拉起服务并自动打开浏览器。
-  也可以手动来：<code>pip install -r requirements.txt</code> → <code>python server.py</code>，访问 <code>http://localhost:5000</code>（换端口用 <code>PORT=8080</code>）。</li>
+  也可以手动来：<code>pip install -r requirements.txt</code> → <code>python -m server</code>，访问 <code>http://localhost:5000</code>（换端口用 <code>PORT=8080</code>）。</li>
   <li><strong>配一次服务商。</strong>点侧栏底部齿轮「服务商设置」→ 停在 <strong>Agnes</strong> 页 → 填「接口地址（Base URL）」与
   「访问密钥（API Key）」（旁边有「获取密钥」链接）→ 点「保存并生效」。<strong>保存即生效，无需重启。</strong></li>
   <li><strong>生成第一张图。</strong>在底部输入框写一句描述，把模式切成「图片生成」，
