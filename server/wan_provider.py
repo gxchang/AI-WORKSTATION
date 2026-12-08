@@ -94,6 +94,11 @@ VIDEO_MODEL_LIMITS = {
         "submit_gap_base": 15,
         "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
         "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+
+
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+        "smart_duration_supported": True,
         "ratio_text_mode": "adaptive", "default_text_ratio": None,
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
@@ -111,6 +116,9 @@ VIDEO_MODEL_LIMITS = {
         "submit_gap_base": 15,
         "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
         "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+        "smart_duration_supported": True,
         "ratio_text_mode": "adaptive", "default_text_ratio": None,
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
@@ -123,6 +131,8 @@ VIDEO_MODEL_LIMITS = {
 
 
 
+
+
     "MiniMax/MiniMax-H3": {
         "label": "MiniMax H3",
         "sizes": ["768p", "2k"],
@@ -131,6 +141,8 @@ VIDEO_MODEL_LIMITS = {
         "submit_gap_base": 15,
         "resolutions": ("768P", "2K"), "default_resolution": "768P",
         "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
         "ratio_text_mode": "required", "default_text_ratio": "16:9",
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "image_url", "video": "feature", "audio": "driving_audio"},
@@ -139,6 +151,66 @@ VIDEO_MODEL_LIMITS = {
         "keyframe_exclusive": True,
         "note": "官方仅 cn-beijing；时长 4~15s；首帧≤1/尾帧≤1/参考图≤9/参考视频≤3/参考音频≤3；"
                 "分辨率 768P/2K；图生视频与多模态参考互斥；video_url 30 天有效",
+    },
+
+
+
+
+
+
+
+
+    "happywan": {
+        "label": "HappyWan",
+        "sizes": ["480p", "720p", "1080p"],
+        "min_seconds": 2, "max_seconds": 45,
+        "max_images": 50, "max_audios": 10, "max_videos": 10, "allow_video": True,
+        "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+        "ratio_text_mode": "adaptive", "default_text_ratio": None,
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"), "default_output_format": "mp4",
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "reference_image", "video": "reference_video",
+                        "audio": "reference_audio"},
+        "fixed_params": {"audio": True},
+        "optional_params": (),
+        "keyframe_exclusive": True,
+        "note": "官方最长 45s、默认 24fps；参考图≤50 / 参考视频≤10 / 参考音频≤10（共≤70）；"
+                "首尾帧与参考素材互斥；编辑/延长强制比例自适应；模型/Endpoint/Key 须同地域",
+    },
+    "happywan-prime": {
+        "label": "HappyWan 优速版",
+        "sizes": ["480p", "720p", "1080p"],
+        "min_seconds": 2, "max_seconds": 45,
+        "max_images": 50, "max_audios": 10, "max_videos": 10, "allow_video": True,
+        "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+        "ratio_text_mode": "adaptive", "default_text_ratio": None,
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"), "default_output_format": "mp4",
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "reference_image", "video": "reference_video",
+                        "audio": "reference_audio"},
+        "fixed_params": {"audio": True},
+        "optional_params": (),
+        "keyframe_exclusive": True,
+        "note": "优速版：官方标注「任务完成速度更快，能力对齐标准版」；价格/速度差异待核；"
+                "最长 45s；参考图≤50 / 视频≤10 / 音频≤10；编辑/延长强制比例自适应；模型/Endpoint/Key 须同地域",
     },
 }
 
@@ -782,6 +854,15 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     label = str(lim.get("label") or "该百炼视频模型")
     mtypes = lim.get("media_types") or {}
 
+
+    task_types = lim.get("reference_task_types") or {}
+    task_type = task_types.get(mode) if mode in ("edit", "extend") else None
+    if mode in ("edit", "extend") and not task_type:
+        return None, "%s不支持「%s」模式（官方未提供该任务类型）。" % (
+            label, "视频编辑" if mode == "edit" else "视频延长")
+
+    smart = bool(data.get("smart_duration")) or mode in (lim.get("smart_duration_forced_modes") or ())
+
     imgs = [u for u in (data.get("images") or []) if u]
     audios = [u for u in (data.get("audios") or []) if u]
     vids = [u for u in (data.get("videos") or []) if u]
@@ -828,6 +909,12 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
         else:
 
 
+            if mode == "extend":
+
+                if imgs or audios:
+                    return None, "视频延长（extend）官方仅接受视频素材，请移除参考图片/音频后重试。"
+                if not vids:
+                    return None, "视频延长（extend）需要至少一段参考视频作为待延长的片段。"
             for u in imgs:
                 media.append({"type": _mtype("image"), "url": _img_url(u)})
             for u in vids:
@@ -845,12 +932,16 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
         return None, "请填写提示词（prompt）。%s文生视频需要提示词来描述画面。" % label
 
 
+
     try:
         dur = int(float(data.get("seconds") or 5))
     except (TypeError, ValueError):
         dur = 5
     lo, hi = lim.get("min_seconds"), lim.get("max_seconds")
-    duration = max(int(lo), min(int(hi), dur)) if (lo and hi) else dur
+    if smart and lim.get("smart_duration_supported"):
+        duration = -1
+    else:
+        duration = max(int(lo), min(int(hi), dur)) if (lo and hi) else dur
 
     params = {
         "resolution": str(lim.get("default_resolution") or "1080P"),
@@ -872,8 +963,21 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
         ratio = ""
     if mode == "text" and lim.get("ratio_text_mode") == "required" and ratio in ("", "adaptive"):
         ratio = str(lim.get("default_text_ratio") or "")
+
+
+    if mode in (lim.get("adaptive_forced_modes") or ()):
+        ratio = "adaptive"
     if ratio:
         params["ratio"] = ratio
+
+
+    if task_type:
+        params["reference_task_type"] = task_type
+
+    fmts = tuple(lim.get("output_formats") or ())
+    fmt = str(data.get("output_format") or "").strip().lower()
+    if fmt and fmts and fmt in fmts:
+        params["output_format"] = fmt
 
 
     if "seed" in (lim.get("optional_params") or ()) and data.get("seed") not in (None, "", -1):

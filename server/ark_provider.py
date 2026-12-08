@@ -367,6 +367,18 @@ VIDEO_MODEL_LIMITS = {
         "max_images": 30, "max_audios": 10, "max_videos": 10, "allow_video": True,
         "submit_gap_base": 10,
         "note": "时长 4~30s；支持 4K；参考图≤30 / 参考音频≤10 / 参考视频≤10（合计≤50）；成片 24h 有效自动转存",
+
+
+
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"),
+        "default_output_format": "mp4",
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
     },
 
 
@@ -379,6 +391,16 @@ VIDEO_MODEL_LIMITS = {
         "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
         "submit_gap_base": 10,
         "note": "时长 4~30s；仅 480p/720p；参考图≤10 / 参考音频≤5 / 参考视频≤5（合计≤20）；成片 24h 有效自动转存",
+
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"),
+        "default_output_format": "mp4",
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
     },
     "doubao-seedance-2-0-260128": {
         "label": "豆包 Seedance 2.0",
@@ -387,6 +409,12 @@ VIDEO_MODEL_LIMITS = {
         "max_images": 9, "max_audios": 3, "max_videos": 3, "allow_video": True,
         "submit_gap_base": 10,
         "note": "时长 4~15s；支持 4K；参考图≤9 / 参考音频≤3 / 参考视频≤3；成片 24h 有效自动转存",
+
+
+
+        "smart_duration_supported": True,
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
     },
     "doubao-seedance-2-0-fast-260128": {
         "label": "豆包 Seedance 2.0 Fast",
@@ -395,6 +423,9 @@ VIDEO_MODEL_LIMITS = {
         "max_images": 9, "max_audios": 3, "max_videos": 3, "allow_video": True,
         "submit_gap_base": 10,
         "note": "时长 4~15s；不支持 1080p；参考图≤9 / 参考音频≤3 / 参考视频≤3",
+        "smart_duration_supported": True,
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
     },
     "doubao-seedance-2-0-mini-260615": {
         "label": "豆包 Seedance 2.0 Mini",
@@ -403,6 +434,9 @@ VIDEO_MODEL_LIMITS = {
         "max_images": 9, "max_audios": 3, "max_videos": 3, "allow_video": True,
         "submit_gap_base": 10,
         "note": "时长 4~15s；不支持 1080p；参考图≤9 / 参考音频≤3 / 参考视频≤3",
+        "smart_duration_supported": True,
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
     },
 }
 
@@ -433,6 +467,15 @@ def to_ark_video_payload(data, b64_fn=None):
     
     model = str(data.get("model") or "").strip()
     mode = data.get("mode", "text")
+    lim = video_limits(model)
+
+
+    task_types = lim.get("reference_task_types") or {}
+    task_type = task_types.get(mode) if mode in ("edit", "extend") else None
+    if mode in ("edit", "extend") and not task_type:
+        return None, "该模型不支持「%s」（官方未提供该任务类型）。" % (
+            "视频编辑" if mode == "edit" else "视频延长")
+    smart = bool(data.get("smart_duration")) or mode in (lim.get("smart_duration_forced_modes") or ())
 
 
     prompt = translate_prompt_marks(str(data.get("prompt") or ""))
@@ -447,13 +490,19 @@ def to_ark_video_payload(data, b64_fn=None):
                 content.append({"type": "image_url",
                                 "image_url": {"url": b64_fn(u) if b64_fn else u},
                                 "role": role})
-    elif mode == "reference":
+    elif mode in ("reference", "edit", "extend"):
         imgs = [u for u in (data.get("images") or []) if u]
         audios = [u for u in (data.get("audios") or []) if u]
         vids = [u for u in (data.get("videos") or []) if u]
-        if not imgs and not audios and not vids:
+
+
+        if mode in ("edit", "extend"):
+            if not vids:
+                return None, "视频%s需要提供至少一段参考视频。" % ("编辑" if mode == "edit" else "延长")
+            if mode == "extend" and (imgs or audios):
+                return None, "视频延长（extend）官方仅接受视频素材，请移除参考图片/音频后重试。"
+        elif not imgs and not audios and not vids:
             return None, "全能参考模式至少需要提供一份参考素材。"
-        lim = video_limits(model)
         total = len(imgs) + len(audios) + len(vids)
 
 
@@ -482,21 +531,35 @@ def to_ark_video_payload(data, b64_fn=None):
     payload = {"model": model, "content": content}
 
 
+    if task_type:
+        payload["omni_reference_task_type"] = task_type
+
+
     try:
         dur = int(float(data.get("seconds") or 5))
     except (TypeError, ValueError):
         dur = 5
-    lim = video_limits(model)
     lo, hi = lim.get("min_seconds"), lim.get("max_seconds")
-    payload["duration"] = max(int(lo), min(int(hi), dur)) if (lo and hi) else dur
+    if smart and lim.get("smart_duration_supported"):
+        payload["duration"] = -1
+    else:
+        payload["duration"] = max(int(lo), min(int(hi), dur)) if (lo and hi) else dur
 
     res = str(data.get("size") or "").lower()
     if res in ("480p", "720p", "1080p", "4k"):
         payload["resolution"] = res
 
+
     ratio = (data.get("aspect_ratio") or "").strip()
-    if ratio in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9"):
+    if mode in (lim.get("adaptive_forced_modes") or ()):
+        ratio = "adaptive"
+    if ratio in ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"):
         payload["ratio"] = ratio
+
+    fmts = tuple(lim.get("output_formats") or ())
+    fmt = str(data.get("output_format") or "").strip().lower()
+    if fmt and fmts and fmt in fmts:
+        payload["output_format"] = fmt
 
     if data.get("seed") not in (None, "", -1):
         try:

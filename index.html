@@ -9,7 +9,7 @@
 <title>AI生成工作台</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEyIDExIDY0IDY3Ij48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImIiIGN4PSIzNCUiIGN5PSIyNCUiIHI9IjgyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjQ1YzdhIi8+PHN0b3Agb2Zmc2V0PSIuNTIiIHN0b3AtY29sb3I9IiM0NjNmNWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyOTI0MzgiLz48L3JhZGlhbEdyYWRpZW50PjxyYWRpYWxHcmFkaWVudCBpZD0iZSIgY3g9IjQyJSIgY3k9IjMwJSIgcj0iNzYlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmU2YjgiLz48c3RvcCBvZmZzZXQ9Ii40NiIgc3RvcC1jb2xvcj0iI2Q4YTA1NCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzdjNTIyMCIvPjwvcmFkaWFsR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGQ9Ik0yNCAzMyBRMjAgMTEgMzMgMTkgUTQxIDI0IDQxIDM0IFoiIGZpbGw9InVybCgjYikiLz48cGF0aCBkPSJNNjQgMzMgUTY4IDExIDU1IDE5IFE0NyAyNCA0NyAzNCBaIiBmaWxsPSJ1cmwoI2IpIi8+PHBhdGggZD0iTTQ0IDE1IEM2MyAxNSA3NiAyOSA3NiA0OCBDNzYgNjcgNjMgNzggNDQgNzggQzI1IDc4IDEyIDY3IDEyIDQ4IEMxMiAyOSAyNSAxNSA0NCAxNSBaIiBmaWxsPSJ1cmwoI2IpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjU1IiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDciIHJ4PSIyLjkiIHJ5PSI4IiBmaWxsPSIjMzMyNDEzIiBvcGFjaXR5PSIuODUiLz48ZWxsaXBzZSBjeD0iNTUiIGN5PSI0NyIgcng9IjIuOSIgcnk9IjgiIGZpbGw9IiMzMzI0MTMiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjMwIiBjeT0iNDIiIHI9IjIuNyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjkyIi8+PGNpcmNsZSBjeD0iNTIiIGN5PSI0MiIgcj0iMi43IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTIiLz48cGF0aCBkPSJNNDEgNTkgTDQ3IDU5IEw0NCA2Mi41IFoiIGZpbGw9IiNkOThjYWUiLz48cGF0aCBkPSJNNDQgNjIuNSBRNDAgNjcgMzYgNjQgTTQ0IDYyLjUgUTQ4IDY3IDUyIDY0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlN2MyZDMiIHN0cm9rZS13aWR0aD0iMS40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+">
 
-<link rel="stylesheet" href="/api/base_style.css?v=20261203a">
+<link rel="stylesheet" href="/api/base_style.css?v=20261208134012">
 <script>
 
 try { var _wbv = localStorage.getItem("wb_cur_view"); if (_wbv && _wbv !== "session") document.documentElement.classList.add("boot-defer"); } catch (e) {}
@@ -481,8 +481,8 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
             <label for="wanVideoModels" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">视频模型（逗号分隔，首个为默认，勾选启用为视频服务商）</label>
             <span class="prov-hint" id="wanVideoStateHint" style="white-space:nowrap;flex-shrink:0;line-height:1;margin:0;padding:0"></span>
           </div>
-          <input id="wanVideoModels" type="text" spellcheck="false" autocomplete="off" placeholder="wan3.0-video, wan3.0-video-prime, MiniMax/MiniMax-H3">
-          <div class="prov-hint">可接入：wan3.0-video、wan3.0-video-prime、MiniMax/MiniMax-H3</div>
+          <input id="wanVideoModels" type="text" spellcheck="false" autocomplete="off" placeholder="wan3.0-video, wan3.0-video-prime, MiniMax/MiniMax-H3, happywan, happywan-prime">
+          <div class="prov-hint">可接入：wan3.0-video、wan3.0-video-prime、MiniMax/MiniMax-H3、happywan、happywan-prime（无需密钥即可在此看到全部可接入模型；启用需填同一密钥）</div>
         </div>
         
         <div class="prov-fld">
@@ -964,7 +964,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <div class="amp-list" id="agentModelPrefList"></div>
 </div>
 
-<script src="/api/base_ui.js?v=20261206b"></script>
+<script src="/api/base_ui.js?v=20261208134012"></script>
 
   <script src="/api/assets_ui.js?v=20261126a"></script>
   <script src="/api/assets_picker.js?v=20261126a"></script>
@@ -974,7 +974,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <script src="/api/canvas_manager.js?v=20261104a"></script>
   
   <script src="/api/canvas_timeline.js?v=20261104c"></script>
-  <script src="/api/canvas_stage.js?v=20261205d"></script>
+  <script src="/api/canvas_stage.js?v=20261208134012"></script>
 <script src="/api/tts_upload.js?v=20260918d"></script>
 <script src="/api/audio_ui.js?v=20261206a"></script>
 

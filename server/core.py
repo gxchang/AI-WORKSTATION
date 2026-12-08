@@ -1310,7 +1310,11 @@ VIDEO_PARAM_CAP = {
 VIDEO_NON_PARAM_CAPS = frozenset({"label", "note", "min_seconds", "max_seconds",
                                   "max_images", "max_audios", "max_videos", "allow_video",
                                   "seconds_step", "submit_gap_base", "modes",
-                                  "aspect_ratios", "default_aspect_ratio"})
+                                  "aspect_ratios", "default_aspect_ratio",
+
+                                  "reference_task_types", "adaptive_forced_modes",
+                                  "smart_duration_forced_modes", "smart_duration_supported",
+                                  "output_formats", "default_output_format"})
 
 
 def _video_param_cap():
