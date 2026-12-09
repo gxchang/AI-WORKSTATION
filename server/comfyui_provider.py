@@ -6,8 +6,6 @@ import os
 import sqlite3
 import threading
 
-from . import runninghub_provider as _rh
-
 
 CFG_ID = "comfyui"
 MODEL_ID = "minimax-h3"
@@ -157,16 +155,729 @@ _STEPS_BY_TIER = {"fast": 6, "hq25": 25}
 
 
 
-
 _REFINE_NODE_DEFAULTS = {
     "upscale_method": "h3_latent",
     "steps": 4,
     "denoise": 0.6,
 }
 
+
+
+
+_H3_ASPECTS = ["1:1", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9", "21:9"]
+_H3_MP_STEPS_16X9 = {
+    0.2: [608, 352], 0.3: [736, 416], 0.4: [864, 480], 0.5: [960, 544],
+    0.6: [1056, 608], 0.7: [1152, 640], 0.8: [1216, 672], 0.9: [1280, 736],
+    0.98: [1344, 768], 1.0: [1376, 768], 1.2: [1504, 832], 1.5: [1664, 928],
+    1.8: [1824, 1024], 2.0: [1920, 1088],
+}
+_H3_MP_STEPS = sorted(_H3_MP_STEPS_16X9.keys())
+_H3_SIZES = [
+    "352p", "416p", "480p", "544p", "608p", "640p", "672p", "736p",
+    "768p·0.98", "768p·1.0", "832p", "928p", "1024p", "1088p",
+]
+_H3_SIZE_TO_MP = dict(zip(_H3_SIZES, _H3_MP_STEPS))
+_H3_SIZE_TO_HW = dict(zip(_H3_SIZES, [_H3_MP_STEPS_16X9[m] for m in _H3_MP_STEPS]))
+_H3_TASK_TYPES = {
+    "reference": "r2v — 参考主体生视频(Reference to Video)",
+    "text": "t2v — 文生视频(Text to Video)",
+    "keyframe": "fl2v — 首尾帧生视频(First Last to Video)",
+    "i2v": "i2v — 图生视频(Image to Video)",
+    "v2v": "v2v — 视频生视频(Video to Video)",
+    "rv2v": "rv2v — 参考视频生视频(Reference Video to Video)",
+}
+
+_H3_BASE_LIMITS = {
+    MODEL_ID: {
+        "label": MODEL_LABEL,
+
+        "default_aspect_ratio": "16:9",
+        "default_megapixels": 0.4,
+        "default_res": "864x480",
+        "default_size": "480p",
+        "aspect_ratios": _H3_ASPECTS,
+        "aspect_ratio_values_confirmed": False,
+        "mp_steps": _H3_MP_STEPS,
+        "sizes": _H3_SIZES,
+        "size_to_mp": _H3_SIZE_TO_MP,
+        "size_to_hw": _H3_SIZE_TO_HW,
+        "sizes_are_aspect_specific": "16:9",
+        "non_16x9_pixels": "computed_by_us",
+        "size_multiple": 32,
+
+        "frame_rate": 24,
+        "min_seconds": 1,
+        "max_seconds": 20,
+        "seconds_step": 1,
+        "platform_seconds_limit_unknown": True,
+
+        "max_images": 9, "max_audios": 3, "max_videos": 3,
+        "allow_video": True,
+
+        "modes_confirmed": ["reference"],
+        "modes_assumed": ["text", "keyframe", "i2v", "v2v", "rv2v"],
+        "unet_main_by_mode": {
+            "reference": UNET_MAIN_REF2VA,
+            "keyframe":  UNET_MAIN_FL2VA,
+            "text":      UNET_MAIN_FL2VA,
+        },
+        "unet_main_note": "FL2V/T2V 用主模型 fl2va_bf16（不是精修链的 pruned_int8 采样模型）；I2V 暂不单独处理；节点21 出厂即 fl2va_pruned_int8，不随模式变",
+        "native_audio": True,
+        "multi_segment": True,
+
+        "instance_tiers": {"default": "24G", "plus": "48G", "ultra": "84G"},
+        "default_instance": "plus",
+
+
+
+
+
+
+        "default_accel_off": True,
+        "accel_sampler": "lcm",
+        "default_allow_compile": False,
+        "default_steps": 20,
+        "steps_with_accel": 6,
+        "shift_video_with_accel": 12,
+        "shift_audio_with_accel": 3,
+        "shift_travels_with_steps": True,
+
+
+        "sampler": "res_multistep",
+        "scheduler": "simple",
+
+        "steps_by_tier": {"hq": 20, "hq25": 25, "fast": 6},
+
+        "selflift": {
+            "via": "workflow",
+
+
+
+
+
+
+
+
+
+
+            "params": [
+                {"key": "scale", "label": "低清倍率", "type": "number",
+                 "min": 0.25, "max": 1.0, "step": 0.05, "default": 0.5},
+                {"key": "latent_upsample", "label": "上采样插值", "type": "enum",
+                 "choices": [{"v": "bilinear", "t": "双线性"},
+                             {"v": "nearest", "t": "最近邻"}],
+                 "default": "bilinear"},
+            ],
+
+
+            "highres_choices": {"fast": [1, 2, 3], "hq": [3, 5, 8], "hq25": [4, 6, 10]},
+            "default": {"enabled": False, "scale": 0.5, "latent_upsample": "bilinear",
+                        "highres": {"fast": 2, "hq": 5, "hq25": 6}},
+
+            "scale_choices": [0.5, 0.75],
+
+            "latent_upscale_model": "minimax_h3_latent_upscaler_3d_bf16.safetensors",
+        },
+
+        "cancel_api": {"endpoint": "/task/openapi/cancel", "supported": True},
+
+
+        "instance_tiers": [
+            {"v": "default", "label": "Default", "vram": "24G",
+             "point_per_sec": 0.17, "yuan_per_hour": 6, "tip": "使用24G显存生成"},
+            {"v": "plus",    "label": "Plus",    "vram": "48G",
+             "point_per_sec": 0.23, "yuan_per_hour": 8, "tip": "使用48G显存生成"},
+            {"v": "ultra",   "label": "Ultra",   "vram": "84G",
+             "point_per_sec": 0.45, "yuan_per_hour": 16, "tip": "使用84G显存生成"},
+        ],
+
+        "account_api": {
+            "endpoint": "/uc/openapi/accountStatus",
+            "fields": {
+                "api_type": "apiType",
+                "coins": "remainCoins",
+                "point": "remainPoint",
+                "money": "remainMoney",
+                "currency": "currency",
+                "running": "currentTaskCounts",
+            },
+
+
+            "concurrency": {"enforce": False, "note": "官方接受即通过；被拒按错误翻译"},
+            "note": "接口不提供会员等级（基础版/专业版），只有 apiType",
+        },
+        "usage": {
+            "source": "task/openapi/outputs",
+
+
+
+
+            "fields": {"settle": "settleMode", "point": "chargedPoint",
+                       "coins": "consumeCoins", "seconds": "taskCostTime",
+                       "money": "consumeMoney"},
+            "point_unit": "积分",
+            "coins_unit": "RH币",
+            "money_unit": "¥",
+            "show_in_meta": True,
+
+        },
+
+
+        "post_refine": {
+            "via": "workflow",
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            "params": [
+
+
+
+                {"key": "mode", "label": "模式", "type": "enum",
+                 "choices": [{"v": "refine", "t": "仅精修"},
+                             {"v": "upscale", "t": "放大+精修"},
+                             {"v": "latent_upscale", "t": "仅放大"}],
+                 "default": "upscale"},
+
+
+
+
+                {"key": "upscale_method", "label": "放大算法", "type": "enum",
+                 "choices": [{"v": "lanczos", "t": "Lanczos"},
+                             {"v": "nvidia_rtx_vsr", "t": "RTX VSR"},
+                             {"v": "h3_latent", "t": "H3 潜空间"}],
+                 "default": "lanczos"},
+                {"key": "mp", "label": "放大目标", "type": "number",
+                 "min": 0.5, "max": 2.0, "step": 0.1, "default": 1.0, "unit": "MP",
+                 "note": "例：一采 864×480（16:9）时 1.8MP → 1824×1024，最终结果以实际为准"},
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                {"key": "passes", "label": "二采次数", "type": "number",
+                 "min": 1, "max": 15, "step": 1, "default": 1,
+                 "note": "1 = 放大后精修 1 次；每多 1 次 = 多 1 次同分辨率精修"},
+                {"key": "steps", "label": "二采步数", "type": "number",
+                 "min": 1, "max": 30, "step": 1, "default": 3},
+
+
+                {"key": "denoise", "label": "重绘幅度", "type": "number",
+                 "min": 0.05, "max": 1.0, "step": 0.05, "default": 0.6},
+            ],
+            "default": {"mode": "upscale", "mp": 1.0, "passes": 1, "steps": 3,
+                        "denoise": 0.6, "upscale_method": "lanczos"},
+
+            "modes": ["refine", "upscale", "latent_upscale"],
+            "mp_choices": [1.0, 1.8, 2.0],
+            "passes_choices": [1, 2, 3],
+            "steps_choices": [3, 6, 10],
+            "denoise_choices": [0.2, 0.6, 1.0],
+        },
+        "post_face": {
+            "via": "workflow",
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+            "params": [
+                {"key": "confidence", "label": "检测阈值", "type": "number",
+                 "min": 0.1, "max": 0.9, "step": 0.05, "default": 0.35},
+                {"key": "select", "label": "锁定对象", "type": "enum",
+                 "choices": [{"v": "largest_face", "t": "最大脸"},
+                             {"v": "centre_most", "t": "最靠中心"}],
+                 "default": "largest_face"},
+                {"key": "denoise", "label": "重绘幅度", "type": "number",
+                 "min": 0.0, "max": 1.0, "step": 0.05, "default": 0.4},
+                {"key": "steps", "label": "采样步数", "type": "number",
+                 "min": 1, "max": 30, "step": 1, "default": 8},
+                {"key": "paste_region", "label": "贴回范围", "type": "enum",
+                 "choices": [{"v": "face_only", "t": "仅脸部"},
+                             {"v": "face_ellipse", "t": "椭圆选区"},
+                             {"v": "full_crop", "t": "整个裁剪框"}],
+                 "default": "face_only"},
+                {"key": "mask_dilation", "label": "贴回区外扩", "type": "number",
+                 "min": 0, "max": 64, "step": 1, "default": 16},
+                {"key": "feather", "label": "边缘羽化", "type": "number",
+                 "min": 0, "max": 64, "step": 1, "default": 24},
+            ],
+            "default": {"enabled": False, "denoise": 0.4, "steps": 8, "confidence": 0.35,
+                        "mask_dilation": 16, "feather": 24, "select": "largest_face",
+                        "paste_region": "face_only"},
+
+            "steps_choices": [6, 8, 12],
+            "denoise_choices": [0.2, 0.4, 0.6],
+        },
+        "refine_megapixels": 1.0,
+        "refine_steps_default": 3, "refine_steps_range": [1, 30],
+        "face_steps_default": 8, "face_steps_range": [1, 30],
+        "face_denoise_default": 0.4,
+        "refine_denoise_default": 0.6,
+
+        "base_unet_task": "ref2va",
+        "refine_unet_task": "fl2va",
+        "main_lora_cross_form": True,
+        "post_sample_in_scope": ["refine_chain_18_24", "face_refine_27"],
+        "post_sample_out_of_scope": ["selflift_26", "third_party_sampler"],
+        "third_party_sampler": False,
+        "submit_gap_base": 5,
+        "note": "原生音画同步+多段一气呵成；r2v 已确认；加速可关（默认关+20步）；默认 plus 防 OOM；"
+                "二次采样/脸部修复为生成后采样（走结果卡悬挂图标面板）",
+    },
+}
+
+_H3_FALLBACK_LIMITS = {
+    "label": "", "sizes": ["480p"],
+    "min_seconds": 1, "max_seconds": 20,
+    "max_images": 9, "max_audios": 3, "max_videos": 3, "allow_video": True,
+    "submit_gap_base": 5,
+    "note": "未识别的 H3 变体：口径按 H3 已登记表取（不发明数字）",
+}
+
+
+def _h3_limits(model):
+    
+    lim = _H3_BASE_LIMITS.get(str(model or "").strip())
+    return dict(lim) if lim else dict(_H3_FALLBACK_LIMITS, label=str(model or "").strip())
+
+
+
+def _h3_ceil32(x):
+    return int(math.ceil(float(x) / 32.0) * 32)
+
+
+def _h3_ratio_value(r):
+    
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)", str(r or ""))
+    if not m:
+        return 16 / 9
+    a, b = float(m.group(1)), float(m.group(2))
+    return a / b if b else 16 / 9
+
+
+def _h3_mp_to_pixels(mp, aspect_ratio):
+    
+    ar = str(aspect_ratio or "").strip()
+    if ar in ("16:9", "16:9 (宽屏)"):
+        hit = _H3_MP_STEPS_16X9.get(float(mp))
+        if hit:
+            return list(hit)
+    r = _h3_ratio_value(ar)
+    w = _h3_ceil32(math.sqrt(float(mp) * 1e6 * r))
+    h = _h3_ceil32(float(mp) * 1e6 / w)
+    return [w, h]
+
+
+
+def _h3_task_type_for_mode(mode):
+    
+    return _H3_TASK_TYPES.get(str(mode or "reference").strip(), _H3_TASK_TYPES["reference"])
+
+
+def _h3_clamp_seconds(sec, lim):
+    
+    lo = int(lim.get("min_seconds") or 1)
+    hi = int(lim.get("max_seconds") or 15)
+    try:
+        v = int(round(float(sec)))
+    except (TypeError, ValueError):
+        v = 5
+    return max(lo, min(hi, v))
+
+
+def _h3_frame_count(duration_sec, frame_rate=24):
+    return int(round(float(duration_sec) * int(frame_rate)))
+
+def _h3_build_timeline_data(data, file_names=None):
+    
+    file_names = file_names or {}
+    fn = file_names
+    lim = _h3_limits(data.get("model"))
+    mode = str(data.get("mode") or "reference").strip()
+    seconds = _h3_clamp_seconds(data.get("seconds"), lim)
+    frame_rate = int(lim.get("frame_rate") or 24)
+    ar = str(data.get("aspect_ratio") or lim["default_aspect_ratio"]).strip()
+    size_label = str(data.get("size") or "").strip()
+    mp = _H3_SIZE_TO_MP.get(size_label)
+    if mp is None:
+        mp = float(data.get("megapixels") or lim["default_megapixels"])
+    w, h = _h3_mp_to_pixels(mp, ar)
+
+
+    segs_in = data.get("segments") or []
+    segments = []
+    cursor = 0
+    if segs_in:
+        for i, s in enumerate(segs_in):
+            dur = _h3_clamp_seconds(s.get("seconds") or s.get("durationSec"), lim)
+            fc = _h3_frame_count(dur, frame_rate)
+            segments.append({
+                "id": f"seg{i}",
+                "start": cursor,
+                "length": fc,
+                "frameCount": fc,
+                "durationSec": dur,
+                "prompt": str(s.get("prompt") or ""),
+                "negativePrompt": str(s.get("negative_prompt") or s.get("negativePrompt") or ""),
+                "taskType": "",
+                "refs": [], "refAudios": [], "refVideos": [],
+                "genImage": {"imageFile": "", "fileName": ""},
+                "startImage": s.get("start_image") or s.get("startImage"),
+                "endImage": s.get("end_image") or s.get("endImage"),
+                "continuityFromPrev": bool(cursor) and bool(s.get("continuity", True)),
+                "refImageSize": "match",
+                "loras": [],
+            })
+            cursor += fc
+    else:
+        fc = _h3_frame_count(seconds, frame_rate)
+        segments.append({
+            "id": "seg0",
+            "start": 0,
+            "length": fc,
+            "frameCount": fc,
+            "durationSec": seconds,
+            "prompt": str(data.get("prompt") or ""),
+            "negativePrompt": str(data.get("negative_prompt") or data.get("negativePrompt") or ""),
+            "taskType": "",
+            "refs": [], "refAudios": [], "refVideos": [],
+            "genImage": {"imageFile": "", "fileName": ""},
+            "startImage": None, "endImage": None,
+            "continuityFromPrev": False,
+            "refImageSize": "match",
+            "loras": [],
+        })
+        cursor = fc
+
+
+
+
+
+    keyframes = []
+    ff = (fn.get("first_frame") or (data.get("first_frame") and "first_frame.png"))
+    lf = (fn.get("last_frame") or (data.get("last_frame") and "last_frame.png"))
+    if mode == "keyframe":
+        for _img, _is_ff in ((ff, True), (lf, False)):
+            if not _img:
+                continue
+            keyframes.append({
+                "id": f"kf{len(keyframes)}", "imageFile": _img, "fileName": "",
+                "width": w, "height": h,
+                "start": 0, "length": cursor, "frameCount": cursor,
+                "durationSec": cursor / float(frame_rate),
+
+
+                "prompt": "",
+                "negativePrompt": str(data.get("negative_prompt") or ""),
+                "isStartFrame": _is_ff, "isEndFrame": not _is_ff,
+            })
+
+        if not segs_in and segments:
+            segments[0]["startImage"] = ff or None
+            segments[0]["endImage"] = lf or None
+
+
+
+
+
+
+
+
+
+
+    fn = file_names or {}
+    src_imgs = [x for x in (data.get("images") or []) if x]
+    src_auds = [x for x in (data.get("audios") or []) if x]
+    src_vids = [x for x in (data.get("videos") or []) if x]
+    imgs = [f for f in (fn.get("images") or [f"image_{i + 1}.png" for i in range(len(src_imgs))]) if f][: int(lim["max_images"])]
+    auds = [f for f in (fn.get("audios") or [f"audio_{i + 1}.wav" for i in range(len(src_auds))]) if f][: int(lim["max_audios"])]
+    vids = [f for f in (fn.get("videos") or [f"video_{i + 1}.mp4" for i in range(len(src_vids))]) if f][: int(lim["max_videos"])]
+    refs = [{"index": i, "imageFile": f, "fileName": "", "type": "input", "subfolder": ""}
+            for i, f in enumerate(imgs)]
+
+
+    ref_audios = [{"index": i, "audioFile": f, "fileName": "", "type": "input", "subfolder": ""}
+                  for i, f in enumerate(auds)]
+    ref_videos = [{"index": i, "videoFile": f, "fileName": "", "type": "input", "subfolder": ""}
+                  for i, f in enumerate(vids)]
+
+
+    for _seg in segments:
+        _seg["refs"] = list(refs)
+        _seg["refAudios"] = list(ref_audios)
+        _seg["refVideos"] = list(ref_videos)
+
+
+
+    cont_ref = bool(data.get("continue_from_video"))
+    ref_vid_file = ""
+    if cont_ref and src_vids:
+        try:
+            _ki = src_vids.index(data["continue_from_video"])
+            ref_vid_file = vids[_ki] if _ki < len(vids) else (vids[0] if vids else "")
+        except ValueError:
+            ref_vid_file = vids[0] if vids else ""
+
+
+
+
+
+
+    return {
+        "version": 5,
+        "editMode": "segment",
+        "timelineMode": "segment",
+        "totalFrames": cursor,
+        "frameRate": frame_rate,
+        "durationSec": cursor / float(frame_rate),
+        "width": w, "height": h, "refMaxSize": max(w, h),
+        "video": {"fileName": "", "videoFile": "", "subfolder": "", "type": "input",
+                  "frames": [], "frameMap": []},
+
+
+
+
+        "liveTaePreview": False,
+
+
+
+
+        "segments": segments,
+        "keyframes": keyframes,
+        "global": {
+            "taskType": _h3_task_type_for_mode(mode),
+
+
+            "prompt": "",
+            "refs": [], "refAudios": [], "refVideos": [],
+            "referenceVideo": ({"videoFile": ref_vid_file, "fileName": "", "type": "input", "subfolder": ""}
+                               if (cont_ref and ref_vid_file)
+                               else {"videoFile": "", "fileName": "", "type": "input", "subfolder": ""}),
+
+            "continuousReference": cont_ref,
+            "genImage": {"imageFile": "", "fileName": ""},
+            "sourceWidth": w, "sourceHeight": h,
+            "commonEnabled": True, "commonCollapsed": False,
+        },
+        "output": {
+            "mode": "fixed",
+            "aspectRatio": ar,
+            "megapixels": float(mp),
+            "multiple": int(lim["size_multiple"]),
+            "longEdge": max(w, h),
+            "width": w, "height": h,
+            "maxExportFrames": 0,
+            "exportMode": "all",
+            "audioMode": "generate",
+            "exportSourceImages": False,
+            "exportPreFaceRefine": False,
+            "refImageSize": "match",
+
+            "continuityEnabled": (len(segments) > 1) or cont_ref,
+            "continuityOverlapFrames": 22,
+            "continuityMode": "continue",
+            "continuityRedraw": 0.1,
+            "continuityKeepTail": True,
+        },
+    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def _h3_refine_node_fields(rf, lim, w=None, h=None):
+    
+    rf = rf or {}
+    _rp = {p["key"]: p for p in (((lim or {}).get("post_refine") or {}).get("params") or [])}
+
+    def _v(k):
+        v = rf.get(k)
+        if v is None or str(v).strip() == "":
+            return (_rp.get(k) or {}).get("default")
+        return v
+
+    _m = str(_v("mode") or "upscale")
+    _um = _v("upscale_method")
+
+
+
+
+
+
+
+
+
+    _use_latent = (_m == "latent_upscale") or (str(_um) == "h3_latent")
+
+    n18 = {"mode": _m}
+
+    if _m in ("upscale", "latent_upscale"):
+        n18["megapixels"] = float(_v("mp"))
+
+
+    if _m in ("refine", "upscale"):
+        n18["passes"] = max(1, int(_v("passes")))
+
+
+
+    if _m == "upscale" and _um:
+        n18["upscale_method"] = str(_um)
+
+
+
+
+
+    n18["skip_fl2v"] = True
+    if _m in ("upscale", "latent_upscale"):
+        n18["enable_tiling"] = True
+        if _use_latent:
+            n18["enable_latent_chunking"] = True
+
+
+
+
+
+
+
+
+
+
+            _lum = ((lim or {}).get("selflift") or {}).get("latent_upscale_model")
+            n18["latent_upscale_model"] = (_lum or
+                                           "minimax_h3_latent_upscaler_3d_bf16.safetensors")
+        else:
+
+
+
+            n18["enable_latent_chunking"] = False
+    else:
+
+
+
+
+
+        n18["enable_tiling"] = True
+
+
+
+
+
+
+
+    if w and h:
+        n18["width"] = int(w)
+        n18["height"] = int(h)
+
+    n20 = {}
+    if _m in ("refine", "upscale"):
+        n20["steps"] = int(_v("steps"))
+        n20["denoise"] = float(_v("denoise"))
+    return n18, n20
+
+
+def _h3_face_node_fields(fc, lim):
+    
+    fc = fc or {}
+    _fp = {p["key"]: p for p in (((lim or {}).get("post_face") or {}).get("params") or [])}
+
+    def _v(k):
+        v = fc.get(k)
+        if v is None or str(v).strip() == "":
+            return (_fp.get(k) or {}).get("default")
+        return v
+
+    out = {}
+    for _k in ("steps", "mask_dilation", "feather"):
+        _val = _v(_k)
+        if _val is not None:
+            out[_k] = int(_val)
+    for _k in ("denoise", "confidence"):
+        _val = _v(_k)
+        if _val is not None:
+            out[_k] = float(_val)
+    for _k in ("select", "paste_region"):
+        _val = _v(_k)
+        if _val is not None:
+            out[_k] = str(_val)
+    return out
+
+
+def _h3_seed_of(data, sampler=None):
+    
+    s = sampler or {}
+    v = s.get("seed")
+    if v is None:
+        v = data.get("seed")
+    if v is None or str(v).strip() == "":
+        import random as _rnd
+        v = _rnd.randint(1, 2 ** 31 - 1)
+    return int(v)
+
+
 def _caps():
     
-    lim = dict(_rh.VIDEO_MODEL_LIMITS[_rh.RH_ID])
+    lim = dict(_H3_BASE_LIMITS[MODEL_ID])
     lim["label"] = MODEL_LABEL
     lim["base_url"] = ""
 
@@ -237,20 +948,20 @@ def video_models():
 
 
 def task_type_for_mode(mode):
-    return _rh.task_type_for_mode(mode)
+    return _h3_task_type_for_mode(mode)
 
 
 
 def build_timeline_data(data, file_names=None):
-    return _rh.build_timeline_data(data, file_names)
+    return _h3_build_timeline_data(data, file_names)
 
 
 def _seed_of(data, sampler=None):
-    return _rh._seed_of(data, sampler)
+    return _h3_seed_of(data, sampler)
 
 
 def _clamp_seconds(sec, lim):
-    return _rh._clamp_seconds(sec, lim)
+    return _h3_clamp_seconds(sec, lim)
 
 
 
@@ -816,7 +1527,7 @@ def prune_to_outputs(wf, roots=("7",)):
 def refine_node_fields(rf, w=None, h=None):
     
     lim = limits(MODEL_ID)
-    n18, n20 = _rh.refine_node_fields(rf, lim, w, h)
+    n18, n20 = _h3_refine_node_fields(rf, lim, w, h)
     out = {}
 
     for k in ("mode", "upscale_method", "sampler", "passes", "seed_mode", "aspect_ratio",
@@ -837,7 +1548,7 @@ def refine_node_fields(rf, w=None, h=None):
 
 
 def face_node_fields(fc):
-    return _rh.face_node_fields(fc, limits(MODEL_ID))
+    return _h3_face_node_fields(fc, limits(MODEL_ID))
 
 
 def build_workflow(data, timeline, accel=None, quality=None, sampler=None,
@@ -882,6 +1593,21 @@ def build_workflow(data, timeline, accel=None, quality=None, sampler=None,
     i12["shift_audio"] = _sampler.get("shift_audio", 3)
     i12["seed"] = _seed_of(data, _sampler)
     i12["cfg"] = _sampler.get("cfg", 1)
+
+
+
+
+    if int(i12["steps"]) != 6:
+        wf[N_SIGMAS] = {
+            "class_type": "BasicScheduler",
+            "inputs": {
+                "model": ["49", 0],
+                "scheduler": str(i12.get("scheduler") or lim.get("scheduler") or "simple"),
+                "steps": int(i12["steps"]),
+                "denoise": 1.0,
+            },
+            "_meta": {"title": "基础调度器（按质量档）", "cnr_id": "comfy-core"},
+        }
     i12["timeline_data"] = json.dumps(timeline, ensure_ascii=False, separators=(",", ":"))
     i12["width"] = int(timeline.get("width") or 864)
     i12["height"] = int(timeline.get("height") or 480)
@@ -927,6 +1653,31 @@ def build_workflow(data, timeline, accel=None, quality=None, sampler=None,
     if not sl.get("enabled"):
         i12.pop("selflift", None)
         wf.pop(N_SELFLIFT, None)
+    else:
+
+
+
+
+
+
+
+
+        _sl_cap = (lim.get("selflift") or {})
+        _hires = (sl.get("highres") or {})
+        _hr = _hires.get(tier)
+        if _hr is None:
+            _hr = (((_sl_cap.get("default") or {}).get("highres") or {}).get(tier))
+        _n43 = _inputs(wf, N_SELFLIFT)
+        if _hr is not None:
+            _n43["highres_steps"] = int(_hr)
+        if sl.get("scale") is not None:
+            _n43["lowres_scale"] = float(sl["scale"])
+        if sl.get("latent_upsample"):
+            _n43["latent_upsample"] = str(sl["latent_upsample"])
+        if _sl_cap.get("latent_upscale_model"):
+            _n43["latent_upscale_model"] = str(_sl_cap["latent_upscale_model"])
+        if _sl_cap.get("sampler_mode"):
+            _n43["sampler_mode"] = str(_sl_cap["sampler_mode"])
 
 
 

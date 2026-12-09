@@ -191,51 +191,6 @@ class H3SubmitterBase(SegmentSubmitter):
 
 
 
-class LegacyH3Poller(SegmentSubmitter):
-    
-
-    label = "旧任务"
-    supports_remote_cancel = True
-
-    def __init__(self, model):
-        super().__init__(model)
-        self.last_cost = None
-
-    def cancel(self, video_id):
-        import server.runninghub_provider as _rh
-        return _rh.cancel(video_id)
-
-    def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
-        import time
-        import server.runninghub_provider as _rh
-        self.last_cost = None
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            if should_stop and should_stop():
-                return "cancelled", ""
-            body, err = _rh.poll_status(video_id)
-            if not err:
-                st = _rh.parse_status(body) or {}
-                s = st.get("status") or "processing"
-                if on_state and s in ("queued", "processing"):
-                    on_state("queued" if s == "queued" else "running")
-                if s == "failed":
-                    return "failed", ""
-                if s in ("done", "completed", "success"):
-                    outs, _e = _rh.fetch_outputs(video_id)
-                    url = st.get("video_url") or _rh.parse_outputs(outs or {})[0]
-                    cost = _rh.parse_usage(outs or {}) or _rh.parse_usage(body or {})
-                    if cost:
-                        _u = (_rh.limits(self.model) or {}).get("usage") or {}
-                        cost["point_unit"] = _u.get("point_unit") or ""
-                        cost["coins_unit"] = _u.get("coins_unit") or ""
-                        cost["money_unit"] = _u.get("money_unit") or ""
-                        self.last_cost = cost
-                    return ("completed" if url else "failed"), (url or "")
-            time.sleep(8)
-        return "processing", ""
-
-
 class ComfyUISubmitter(H3SubmitterBase):
     
 
@@ -255,30 +210,11 @@ class ComfyUISubmitter(H3SubmitterBase):
             return "queued", False
         return "running", qs == "running"
 
-    def _legacy(self, video_id=None):
-        
-        if not video_id:
-            return None
-        try:
-            import server.routes as _routes
-            rec = _routes._find_history_by_video_id(video_id) or {}
-            if rec.get("upstream") == "runninghub":
-                return LegacyH3Poller(self.model)
-        except Exception:
-            pass
-        return None
-
     def cancel(self, video_id):
-        _old = self._legacy(video_id)
-        if _old:
-            return _old.cancel(video_id)
         import server.comfyui_provider as _xgprov
         return _xgprov.cancel(video_id)
 
     def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
-        _old = self._legacy(video_id)
-        if _old:
-            return _old.poll(video_id, timeout=timeout, should_stop=should_stop, on_state=on_state)
         import time
         import server.comfyui_provider as _xgprov
         self.last_cost = None

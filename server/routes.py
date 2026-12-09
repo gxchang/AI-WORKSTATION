@@ -17,7 +17,6 @@ import server.provider as _provider
 import server.tts_provider as _ttsprov
 import server.tts_models as _ttsmodels
 import server.ark_provider as _arkprov
-import server.runninghub_provider as _rhprov
 import server.comfyui_provider as _xgprov
 import server.wan_provider as _wanprov
 from server.video_caps import (
@@ -594,17 +593,8 @@ def _submit_video(data):
     if not model:
         model = (_video_provider_models()[0] or ["agnes-video-2.5-flash"])[0]
 
-
-
-    _video_winner = ""
-    try:
-        _video_winner = _video_provider_state().get("winner") or ""
-    except Exception:
-        pass
-    if _xgprov.is_video_model(model) and _video_winner == "comfyui":
+    if _xgprov.is_video_model(model):
         _dest, _submit_fn = "comfyui", _submit_video_to_comfyui
-    elif _rhprov.is_video_model(model):
-        _dest, _submit_fn = "runninghub", _submit_video_to_runninghub
     elif _arkprov.is_video_model(model):
         _dest, _submit_fn = "ark", _submit_video_to_ark
     elif _wanprov.is_video_model(model):
@@ -613,8 +603,7 @@ def _submit_video(data):
         _dest, _submit_fn = "agnes", _submit_video_to_agnes
 
 
-    _key_of = {"runninghub": lambda: _rhprov.api_key(),
-               "comfyui": lambda: _xgprov.base_url(),
+    _key_of = {"comfyui": lambda: _xgprov.base_url(),
                "ark": lambda: _arkprov.get("api_key"),
                "wan": lambda: _wanprov.api_key(),
                "agnes": _cfg_key}
@@ -766,107 +755,6 @@ def _submit_video_to_wan(data):
 
 
 
-def _rh_upload_one(path_or_url, kind="image"):
-    
-    import base64 as _b64
-    import requests as _rq
-    src = str(path_or_url or "").strip()
-    if not src:
-        raise RuntimeError("空的素材地址")
-
-
-
-
-
-
-
-
-    _MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp",
-                 "image/gif": "gif", "video/mp4": "mp4", "video/quicktime": "mov",
-                 "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}
-    inline = _to_b64_if_local(src)
-
-
-
-
-
-
-    if src.startswith("/api/tts/file/"):
-        rel = unquote(src[len("/api/tts/file/"):].split("?")[0]).replace("\\", "/").lstrip("/")
-        if not _ttsclient.is_public_rel(rel):
-            raise RuntimeError(f"音频地址不在站内白名单目录内：{src}")
-        p = _ttsclient.abs_path(rel)
-        if not p or not os.path.isfile(p) or not os.path.realpath(p).startswith(
-                os.path.realpath(_ttsclient._STORAGE)):
-            raise RuntimeError(f"音频文件不存在：{src}")
-        with open(p, "rb") as f:
-            blob = f.read()
-        name = os.path.basename(p)
-    elif isinstance(inline, str) and inline.startswith("data:"):
-        head, _, data = inline.partition(",")
-        blob = _b64.b64decode(data)
-        mime = head[5:].split(";")[0].strip() or "application/octet-stream"
-        ext = _MIME_EXT.get(mime) or (mime.split("/")[-1] if "/" in mime else "bin")
-        name = os.path.basename(src.split("?")[0].rstrip("/")) or f"{kind}.{ext}"
-        if "." not in name:
-            name = f"{name}.{ext}"
-    elif src.startswith("http://") or src.startswith("https://"):
-        r = _rq.get(src, timeout=(10, 600))
-        r.raise_for_status()
-        blob, name = r.content, os.path.basename(src.split("?")[0]) or f"{kind}.bin"
-    else:
-
-        cand = [src, os.path.join(_ROOT, src.lstrip("/\\"))]
-        p = next((x for x in cand if os.path.exists(x)), None)
-        if not p:
-            raise RuntimeError(f"素材既不是站内文件也不是可下载外链，找不到：{src}")
-        with open(p, "rb") as f:
-            blob = f.read()
-        name = os.path.basename(p)
-    base = str(_rhprov.get("base_url") or _rhprov.BASE_URL).rstrip("/")
-
-
-
-
-    resp = _rq.post(
-        f"{base}/task/openapi/upload",
-        files={"file": (name, blob)},
-        data={"apiKey": _rhprov.api_key(), "fileType": "input"},
-        timeout=(60, 600),
-    )
-    body = {}
-    try:
-        body = resp.json()
-    except Exception:
-        pass
-    if resp.status_code != 200:
-        raise RuntimeError(f"上传素材失败（{resp.status_code}）：{str(body)[:160] or resp.text[:160]}")
-    data = body.get("data") if isinstance(body.get("data"), dict) else body
-    fn = data.get("fileName") or data.get("file_name") or data.get("name")
-    if not fn:
-        raise RuntimeError(f"上传响应缺少 fileName：{str(body)[:160]}")
-    return fn
-
-
-def _rh_upload_materials(data):
-    
-    out = {"images": [], "audios": [], "videos": [], "first_frame": None, "last_frame": None}
-    for u in (data.get("images") or []):
-        if u:
-            out["images"].append(_rh_upload_one(u, "image"))
-    for u in (data.get("audios") or []):
-        if u:
-            out["audios"].append(_rh_upload_one(u, "audio"))
-    for u in (data.get("videos") or []):
-        if u:
-            out["videos"].append(_rh_upload_one(u, "video"))
-    if data.get("first_frame"):
-        out["first_frame"] = _rh_upload_one(data["first_frame"], "image")
-    if data.get("last_frame"):
-        out["last_frame"] = _rh_upload_one(data["last_frame"], "image")
-    return out
-
-
 def _xg_upload_materials(data):
     
     import base64
@@ -950,8 +838,8 @@ def _submit_video_to_comfyui(data):
             tline = _xgprov.build_timeline_data({**data, "model": model}, file_names=None)
             wf = _xgprov.build_workflow(
                 {**data, "model": model}, tline,
-                accel=data.get("accel"), quality=_rh_quality_from(data),
-                sampler=_rh_sampler_from(data), refine=data.get("refine"),
+                accel=data.get("accel"), quality=_h3_quality_from(data),
+                sampler=_h3_sampler_from(data), refine=data.get("refine"),
                 face=data.get("face"), vsr=data.get("vsr"), selflift=data.get("selflift"))
             return {"dryrun": True, "ok": True, "workflow": wf,
                     "nodes": len(wf), "upstream": "comfyui"}, 200
@@ -971,8 +859,8 @@ def _submit_video_to_comfyui(data):
         tline = _xgprov.build_timeline_data({**data, "model": model}, file_names=file_names)
         wf = _xgprov.build_workflow(
             {**data, "model": model}, tline,
-            accel=data.get("accel"), quality=_rh_quality_from(data),
-            sampler=_rh_sampler_from(data), refine=data.get("refine"),
+            accel=data.get("accel"), quality=_h3_quality_from(data),
+            sampler=_h3_sampler_from(data), refine=data.get("refine"),
             face=data.get("face"), vsr=data.get("vsr"), selflift=data.get("selflift"))
     except Exception as e:
         return {"error": f"构造 ComfyUI 工作流失败：{e}"}, 400
@@ -984,7 +872,7 @@ def _submit_video_to_comfyui(data):
         return {"error": str(e)}, 502
 
     rid = uuid.uuid4().hex[:12]
-    _smp = _rh_sampler_from(data)
+    _smp = _h3_sampler_from(data)
     record = {
         "id": rid,
         "video_id": prompt_id,
@@ -1042,128 +930,7 @@ def _comfyui_video_status(prompt_id, model_name=""):
                     "phase": st.get("phase") or "running"}), 200
 
 
-def _submit_video_to_runninghub(data):
-    
-
-    model = str(data.get("model") or "").strip() or _rhprov.RH_ID
-
-
-    if data.get("dryrun"):
-        r = _rhprov.dry_run({**data, "model": model},
-                            accel=data.get("accel"),
-                            quality=_rh_quality_from(data),
-                            sampler=_rh_sampler_from(data),
-                            instance=data.get("instance"))
-        return ({"dryrun": True, **r}, 200) if r.get("ok") else ({"error": r.get("error")}, 400)
-
-
-    try:
-        file_names = _rh_upload_materials(data)
-    except Exception as e:
-        return {"error": f"上传参考素材到 RunningHub 失败：{e}"}, 400
-
-    _rh_smp = _rh_sampler_from(data)
-    payload, err = _rhprov.build_submission({**data, "model": model},
-                                            file_names=file_names,
-                                            accel=data.get("accel"),
-                                            quality=_rh_quality_from(data),
-                                            sampler=_rh_smp,
-                                            instance=data.get("instance"))
-    if err:
-        return {"error": err}, 400
-
-
-
-
-
-    import re as _re
-    _dropped = []
-    for _attempt in range(8):
-        body, err = _rhprov.submit(payload)
-        if err:
-            return {"error": err}, 502
-        print(f"[runninghub] create 响应：{str(body)[:400]} key={_rhprov.key_fp()}")
-        if not (isinstance(body, dict) and str(body.get("code")) == "803"):
-            break
-        _msg = str(body.get("msg") or "")
-        _mn = _re.search(r"nodeId=(\d+)", _msg)
-        _mf = _re.search(r"fieldName=([A-Za-z0-9_]+)", _msg)
-        if not _mn:
-            break
-        _nid = _mn.group(1)
-        _nodes = payload["nodeInfoList"]
-        if "node_not_found_in_workflow" in _msg:
-            _keep = [x for x in _nodes if x["nodeId"] != _nid]
-        elif _mf:
-            _keep = [x for x in _nodes if not (x["nodeId"] == _nid and x["fieldName"] == _mf.group(1))]
-        else:
-            _keep = [x for x in _nodes if x["nodeId"] != _nid]
-        if len(_keep) == len(_nodes):
-            break
-        print(f"[runninghub] 803：线上工作流不含 节点{_nid}"
-              + (f"/字段{_mf.group(1)}" if _mf and "node_not_found" not in _msg else "")
-              + f" → 已摘掉并重试（剩 {len(_keep)} 个字段）")
-        _dropped.append(f"{_nid}.{_mf.group(1) if _mf else '*'}")
-        payload = dict(payload, nodeInfoList=_keep)
-
-    if isinstance(body, dict) and str(body.get("code")) == "803":
-        return {"error": f"生成服务参数不匹配（803）：{str(body.get('msg'))[:200]}"}, 400
-
-    _d = body.get("data") if isinstance(body.get("data"), dict) else body
-    task_id = (_d.get("taskId") or _d.get("task_id") or _d.get("id")
-               or body.get("taskId") or body.get("task_id") or body.get("id"))
-
-
-
-    if task_id is not None:
-        print(f"[runninghub] taskId={task_id!r} type={type(task_id).__name__}")
-        task_id = str(task_id).strip()
-    if not task_id:
-        _m = str(body.get("msg") or "") if isinstance(body, dict) else ""
-        _extra = f"；上游：{_m[:160]}" if _m else ""
-        return {"error": f"生成服务响应里没有任务 ID（已收到：{str(body)[:200]}）{_extra}"}, 502
-
-    rid = uuid.uuid4().hex[:12]
-    record = {
-        "id": rid,
-        "video_id": task_id,
-        "upstream": "runninghub",
-        "sessionId": data.get("sessionId"),
-        "origin_view": data.get("origin_view"),
-        "model": model,
-        "mode": data.get("mode", "text"),
-        "prompt": str(data.get("prompt") or ""),
-        "params": dict({
-            "seconds": data.get("seconds"),
-            "aspect_ratio": data.get("aspect_ratio"),
-            "size": data.get("size"),
-
-
-            "seed": _rh_smp.get("seed") if _rh_smp.get("seed") is not None else data.get("seed"),
-            "instance": payload.get("instanceType"),
-            "accel": data.get("accel"),
-
-
-
-            "quality_tier": data.get("quality_tier"),
-            "post_sample": data.get("post_sample"),
-            "refine": data.get("refine"),
-            "face": data.get("face"),
-            "selflift": data.get("selflift"),
-            "sampler": _rh_smp,
-        }, **_video_ref_media(data)),
-        "assets": data.get("assets") or [],
-        "created_at": time.time(),
-        "video_url": None,
-        "status": "processing",
-    }
-    rows = _load_history()
-    rows.insert(0, record)
-    _save_history(rows)
-    return {"video_id": task_id, "rid": rid, "raw": body, "upstream": "runninghub"}, 200
-
-
-def _rh_quality_from(data):
+def _h3_quality_from(data):
     
     q = data.get("quality") or {}
     out = {}
@@ -1180,7 +947,7 @@ def _rh_quality_from(data):
     return out
 
 
-def _rh_sampler_from(data):
+def _h3_sampler_from(data):
     
     s = data.get("sampler") or {}
     out = {}
@@ -1195,95 +962,6 @@ def _rh_sampler_from(data):
             import random as _rnd
             out["seed"] = _rnd.randint(1, 2 ** 31 - 1)
     return out
-
-
-def _rh_video_status(task_id, model_name=""):
-    
-    body, err = _rhprov.poll_status(task_id)
-    if err:
-        print(f"[runninghub] status 失败：{err}")
-        return jsonify({"error": err}), 502
-    st = _rhprov.parse_status(body)
-    print(f"[runninghub] status={st['status']} raw={str(body)[:220]}")
-
-    if st["status"] == "failed":
-
-        outs, _e = _rhprov.fetch_outputs(task_id)
-        print(f"[runninghub] outputs(失败取因) 响应：{str(outs)[:400]}")
-        _u, reason = _rhprov.parse_outputs(outs or {})
-        if reason and reason != "上游未返回产物地址":
-            st["failed_reason"] = reason
-
-
-        _r = st.get("failed_reason") or "上游未返回失败原因"
-
-
-
-
-        if "APIKEY_TASK_STATUS_ERROR" in str(_r):
-            _r = ("生成服务拒绝本次任务：API Key 状态/权限异常。请检查："
-                  "① 该 Key 是否为消费级-会员且会员在有效期内（官方要求基础版及以上）；"
-                  "② 旧任务若带历史档位参数，先改用默认档再试；"
-                  "③ 若是企业级 Key，确认该工作流是否允许共享实例。"
-                  f"（上游原文：{_r}）")
-        return jsonify({"status": "failed", "video_url": None,
-                        "error": _r, "message": _r, "failed_reason": _r}), 200
-
-    if st["status"] == "done":
-
-        outs, _e = _rhprov.fetch_outputs(task_id)
-        print(f"[runninghub] outputs 响应：{str(outs)[:300]}")
-        url, reason = _rhprov.parse_outputs(outs or {})
-        cost = _rhprov.parse_usage(outs or {})
-        if cost:
-            _u = (_rhprov.limits(model_name or _rhprov.RH_ID) or {}).get("usage") or {}
-            cost["point_unit"] = _u.get("point_unit") or ""
-            cost["coins_unit"] = _u.get("coins_unit") or ""
-            cost["money_unit"] = _u.get("money_unit") or ""
-
-            if not _u.get("show_in_meta"):
-                cost = None
-        if not url:
-            return jsonify({"status": "failed", "video_url": None,
-                            "error": reason or "任务成功但没有返回成片地址。"}), 200
-        url = _finalize_video_result(task_id, url, model_name or _rhprov.RH_ID, prefix="runninghub")
-        return jsonify({"status": "completed", "video_url": url, "cost": cost}), 200
-
-    return jsonify({"status": "processing", "video_url": None}), 200
-
-
-def _runninghub_cfg_payload():
-    return {
-        "enabled": _rhprov.ready(),
-        "video_enabled": _rhprov.video_enabled(),
-        "video_ready": _rhprov.video_ready(),
-        "hasKey": bool(_rhprov.api_key()),
-        "api_key_masked": _rhprov.mask_key(_rhprov.api_key()),
-        "workflow_id": _rhprov.get("workflow_id") or _rhprov.WORKFLOW_ID,
-        "base_url": _rhprov.get("base_url") or _rhprov.BASE_URL,
-        "models": _rhprov.video_models(),
-        "limits": {m: _rhprov.limits(m) for m in _rhprov.video_models()},
-        "video_provider": _video_provider_state(),
-        "note": "勾选「用作视频服务商」= 视频走 MiniMax H3（方舟视频自动取消，互斥）；取消 = 回 Agnes",
-    }
-
-
-@app.route("/api/runninghub/provider", methods=["GET", "POST"])
-def runninghub_provider_cfg():
-    
-    if request.method == "POST":
-        patch = request.get_json(silent=True) or {}
-
-
-
-        if patch.get("video_enabled"):
-            return jsonify(error="RunningHub 接口已停用（工作流插件失效），无法设为视频服务商"), 400
-        try:
-            _rhprov.save(patch)
-        except Exception as e:
-            return jsonify(error=f"保存失败：{e}"), 500
-        return jsonify(ok=True, **_runninghub_cfg_payload())
-    return jsonify(**_runninghub_cfg_payload())
 
 
 def _comfyui_cfg_payload():
@@ -1337,50 +1015,6 @@ def comfyui_provider_test():
     return jsonify(ok=ok, error="" if ok else msg, **extra), 200
 
 
-@app.route("/api/runninghub/provider/test", methods=["POST"])
-def runninghub_provider_test():
-    
-    draft = request.get_json(silent=True) or {}
-    key = str(draft.get("api_key") or "").strip()
-    if "…" in key:
-        key = ""
-
-    draft_base = str(draft.get("base_url") or "").strip()
-    if "…" in draft_base:
-        draft_base = ""
-    acct, err = _rhprov.fetch_account(key or None, draft_base or None)
-    if err:
-
-        low = str(err)
-        bad_key = any(s in low for s in ("401", "403", "apiKey", "apikey", "Unauthorized", "unauthorized",
-                                        "ACCOUNT", "APIKEY_", "USER_NOT_FOUND"))
-        return jsonify(ok=False, error=("密钥或地址不被接受：" if bad_key else "测试失败：") + low), 200
-    bits = []
-    api_type = str((acct or {}).get("api_type") or "").strip()
-    if api_type:
-        bits.append("密钥类型 " + api_type)
-    if (acct or {}).get("coins") not in (None, ""):
-        bits.append("余额 " + str(acct.get("coins")))
-    if (acct or {}).get("running") not in (None, ""):
-        bits.append("在跑 " + str(acct.get("running")))
-    return jsonify(ok=True,
-                   msg="连接成功（只读探测，未创建任何任务）" + (("：" + " · ".join(bits)) if bits else ""),
-                   account=acct or {}), 200
-
-
-@app.route("/api/runninghub/cancel", methods=["POST"])
-def runninghub_cancel():
-    
-    data = request.get_json(silent=True) or {}
-    tid = str(data.get("task_id") or "").strip()
-    if not tid:
-        return jsonify(ok=False, error="缺少 task_id"), 400
-    ok, err = _rhprov.cancel(tid)
-    if not ok:
-        return jsonify(ok=False, error=err), 502
-    return jsonify(ok=True)
-
-
 @app.route("/api/video/cancel", methods=["POST"])
 def video_cancel():
     
@@ -1391,45 +1025,13 @@ def video_cancel():
     rec = _find_history_by_video_id(tid) or {}
     up = rec.get("upstream") or ""
     model = str(rec.get("model") or "")
-    if up == "comfyui" or (not up and _xgprov.is_video_model(model)
-                            and _video_provider_state().get("winner") == "comfyui"):
+    if _xgprov.is_video_model(model) or up == "comfyui":
         ok, err = _xgprov.cancel(tid)
-    elif up == "runninghub" or _rhprov.is_video_model(model):
-        ok, err = _rhprov.cancel(tid)
     else:
         return jsonify(ok=False, error="该视频上游没有远端取消接口"), 400
     if not ok:
         return jsonify(ok=False, error=err), 502
     return jsonify(ok=True)
-
-
-@app.route("/api/runninghub/account", methods=["GET"])
-def runninghub_account():
-    
-
-    acc, err = _rhprov.fetch_account(key=(request.args.get("key") or "").strip() or None)
-    if err:
-        return jsonify(ok=False, error=err), 502
-    return jsonify(ok=True, **acc)
-
-
-@app.route("/api/runninghub/workflow_nodes", methods=["GET"])
-def runninghub_workflow_nodes():
-    
-    nodes, err = _rhprov.workflow_nodes(request.args.get("workflow_id"))
-    if err:
-        return jsonify(ok=False, error=err), 502
-    return jsonify(ok=True, count=len(nodes), nodes=nodes)
-
-
-@app.route("/api/runninghub/dryrun", methods=["POST"])
-def runninghub_dryrun():
-    
-    data = request.get_json(silent=True) or {}
-    data = dict(data)
-    data["dryrun"] = True
-    data.setdefault("model", _rhprov.RH_ID)
-    return _submit_video_to_runninghub(data)
 
 
 def _submit_video_to_agnes(data):
@@ -2951,12 +2553,9 @@ def _img_apply_exclusive(chosen):
 def _video_apply_exclusive(chosen):
     
     key = str(chosen or "").strip().lower()
-
-
     if key not in ("agnes", "ark", "wan", "comfyui"):
         raise ValueError("未知的视频服务商：%r" % chosen)
     _provider.set_choice("video", key)
-    _rhprov.save({"video_enabled": False})
     _xgprov.save({"video_enabled": key == "comfyui"})
     _arkprov.save({"video_enabled": key == "ark"})
     _wanprov.save({"video_enabled": key == "wan"})
@@ -3325,7 +2924,7 @@ def _agent_tools():
         tools.append(_ma)
 
 
-    if _video_provider_state().get("winner") not in ("comfyui", "runninghub"):
+    if _video_provider_state().get("winner") != "comfyui":
         tools = [t for t in tools
                  if (t.get("function") or {}).get("name") != "optimize_h3_prompt"]
 
@@ -3560,18 +3159,26 @@ AGENT_TOOLS = [
         "type": "function",
         "function": {
             "name": "optimize_h3_prompt",
-            "description": "（仅当当前视频模型是 MiniMax H3 时调用）把用户的需求提示词优化为 H3 官方「六段全参考」格式。"
+            "description": "（仅当当前视频模型是 MiniMax H3 时调用）把用户的需求提示词优化为 H3 官方格式。"
                            "在调用 generate_video 之前必须先调用本工具：把用户原始需求（可含 <Picture N>/<Audio N>/<Video N> 编号）传进 prompt，"
-                           "本工具返回优化后的六段提示词。**返回结果会自动用于随后的 generate_video**（无需你再手工回填）；"
-                           "六段全文由结果卡片直接展示给用户——调用后正文只做简短确认（如「已按 H3 格式优化，可以开始生成」），"
-                           "**不要在正文里手写、复述或改写同一份六段内容**，避免与卡片重复且两份不一致；"
-                           "若当前视频模型不是 H3（Agnes / 方舟），不要调用本工具。",
+                           "本工具返回优化后的提示词。**返回结果会自动用于随后的 generate_video**（无需你再手工回填）；"
+                           "全文由结果卡片直接展示给用户——调用后正文只做简短确认（如「已按 H3 格式优化，可以开始生成」），"
+                           "**不要在正文里手写、复述或改写同一份内容**，避免与卡片重复且两份不一致；"
+                           "若当前视频模型不是 H3（Agnes / 方舟），不要调用本工具。"
+                           "mode 按「有没有真的素材」填，必须与随后 generate_video 的 mode 一致："
+                           "materials 里有实际参考图/音频/视频 → mode=reference；"
+                           "只有首帧/尾帧 → mode=keyframe（图放 first_frame/last_frame，materials 留空）；"
+                           "没有实际素材 → mode=text。"
+                           "**提示词正文里的 <Picture N>/<Audio N> 只是分镜稿占位标签，不代表有素材，不要据此填 reference**；"
+                           "只按 materials 数组是否真有条目判断。",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "prompt": {"type": "string", "description": "待优化的提示词（用户原始需求，尽量具体；可含素材编号）"},
                     "materials": {"type": "array", "items": {"type": "object"},
-                                  "description": "可选：参考素材清单（每项含 kind/image/idx/label/url），用于附真图优化；助手通常留空"}
+                                  "description": "可选：参考素材清单（每项含 kind/image/idx/label/url），用于附真图优化；助手通常留空"},
+                    "mode": {"type": "string", "enum": ["text", "reference", "keyframe"],
+                             "description": "生成模式，必须与随后 generate_video 的 mode 一致：reference=带参考素材、keyframe=首/尾帧、text=纯文字"}
                 },
                 "required": ["prompt"]
             }
@@ -4617,15 +4224,16 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
 
         _op = str(args.get("prompt") or "").strip()
         _om = args.get("materials") or []
+        _omode = args.get("mode")
         if not _op:
             return {"kind": "error", "error": "optimize_h3_prompt 需要 prompt（待优化的提示词）"}, False
         try:
 
 
 
-            _ocontent, _oerr = (_h3_optimize_stream(_op, _om, on_delta)
+            _ocontent, _oerr = (_h3_optimize_stream(_op, _om, on_delta, mode=_omode)
                                 if on_delta is not None
-                                else _h3_optimize_core(_op, _om))
+                                else _h3_optimize_core(_op, _om, mode=_omode))
         except Exception as _e:
             return {"kind": "error", "error": "H3 提示词优化失败：%s" % _e}, False
         if _oerr:
@@ -6374,15 +5982,9 @@ def api_agent_run_cancel(run_id):
         if not _vid:
             continue
         try:
-            if _xgprov.is_video_model(_m) and (_v.get("upstream") == "comfyui"
-                                               or (_rhprov.is_video_model(_m)
-                                                   and _video_provider_state().get("winner") == "comfyui")):
+            if _xgprov.is_video_model(_m) or _v.get("upstream") == "comfyui":
                 _ok, _err = _xgprov.cancel(_vid)
                 _remote.append({"video_id": _vid, "upstream": "comfyui",
-                                "ok": bool(_ok), "error": None if _ok else _err})
-            elif _rhprov.is_video_model(_m):
-                _ok, _err = _rhprov.cancel(_vid)
-                _remote.append({"video_id": _vid, "upstream": "runninghub",
                                 "ok": bool(_ok), "error": None if _ok else _err})
             else:
                 _remote.append({"video_id": _vid, "upstream": _v.get("upstream") or _m,
@@ -7072,15 +6674,8 @@ def api_status():
         return _ark_video_status(video_id, model_name)
 
 
-
-    if ((_find_history_by_video_id(video_id) or {}).get("upstream") == "comfyui"
-            or (_xgprov.is_video_model(model_name)
-                and _video_provider_state().get("winner") == "comfyui")):
+    if _xgprov.is_video_model(model_name) or (_find_history_by_video_id(video_id) or {}).get("upstream") == "comfyui":
         return _comfyui_video_status(video_id, model_name)
-
-
-    if _rhprov.is_video_model(model_name) or str(video_id).startswith("rh-"):
-        return _rh_video_status(video_id, model_name)
 
 
 
@@ -8446,7 +8041,6 @@ def api_ark_provider_save():
         return jsonify({"error": str(e)}), 400
     if data.get("video_enabled"):
         _provider.set_choice("video", "ark")
-        _rhprov.save({"video_enabled": False})
         _xgprov.save({"video_enabled": False})
         _wanprov.save({"video_enabled": False})
         snap = _arkprov.config_snapshot(masked=True)
@@ -8488,7 +8082,6 @@ def api_wan_provider_save():
         return jsonify({"error": str(e)}), 400
     if data.get("video_enabled"):
         _provider.set_choice("video", "wan")
-        _rhprov.save({"video_enabled": False})
         _xgprov.save({"video_enabled": False})
         _arkprov.save({"video_enabled": False})
         snap = _wanprov.config_snapshot(masked=True)

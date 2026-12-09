@@ -2,7 +2,6 @@
 
 from . import provider as _provider
 from . import ark_provider as _arkprov
-from . import runninghub_provider as _rhprov
 from . import comfyui_provider as _xgprov
 from . import wan_provider as _wanprov
 
@@ -11,17 +10,15 @@ def video_provider_state():
     
 
 
-
     legacy = []
     if bool(_arkprov.get("video_enabled")):
         legacy.append("ark")
     winner = _provider.get_choice("video", legacy)
-    labels = {"agnes": "Agnes", "ark": "火山方舟", "runninghub": "RunningHub",
+    labels = {"agnes": "Agnes", "ark": "火山方舟",
               "wan": "阿里云百炼", "comfyui": "ComfyUI"}
     keys = {
         "agnes": bool(_provider.get("api_key")),
         "ark": bool(_arkprov.get("api_key")),
-        "runninghub": _rhprov.api_key(),
         "wan": _wanprov.api_key(),
         "comfyui": bool(_xgprov.base_url()),
     }
@@ -47,9 +44,6 @@ def video_provider_models():
     if st["winner"] == "comfyui":
         ms = list(_xgprov.video_models())
         return ms, {m: _xgprov.limits(m) for m in ms}
-    if st["winner"] == "runninghub":
-        ms = list(_rhprov.video_models())
-        return ms, {m: _rhprov.limits(m) for m in ms}
     if st["winner"] == "wan":
         ms = list(_wanprov.video_models())
         return ms, {m: _wanprov.video_limits(m) for m in ms}
@@ -64,11 +58,6 @@ def model_limits(model):
     try:
         if _xgprov.is_video_model(m):
             return _xgprov.limits(m) or {}
-    except Exception:
-        pass
-    try:
-        if _rhprov.is_video_model(m):
-            return _rhprov.limits(m) or {}
     except Exception:
         pass
     try:

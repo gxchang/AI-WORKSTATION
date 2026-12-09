@@ -160,9 +160,6 @@ def _meta_del(key):
 
 CHOICE_ALLOWED = {
 
-
-
-
     "video": ("agnes", "ark", "wan", "comfyui"),
 
     "image": ("agnes", "ark", "ms", "wan", "comfyui"),

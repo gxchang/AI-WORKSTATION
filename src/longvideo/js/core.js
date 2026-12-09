@@ -748,6 +748,7 @@
         
         const _flying = lv.segs.some((s) => s.status === "processing");
         if (_flying) startPoll();
+        else if (typeof startSlowPoll === "function") startSlowPoll();
         
         if (_flying) {
           setMsg("任务已停止；在飞的一段会跑完保留（不再发新提交），点「继续生成」可续跑剩余段", "warn");
@@ -1039,10 +1040,9 @@
             if (!r.ok) { const j2 = await r.json().catch(() => ({})); err("停止失败：" + (j2.error || "")); return; }
             const jc = await r.json().catch(() => ({}));
             
-            if (Array.isArray(lv.segs) && lv.jobId === jb.job_id) {
-              lv.segs = lv.segs.map((s) => s.status === "processing" || s.status === "pending" ? { ...s, status: "cancelled" } : s);
+            if (typeof _adoptJobState === "function" && _adoptJobState(jc)) {
               renderShots();
-              _updateProgSum();
+              _refreshStatusUI();
             }
             
             const _rc = jc && jc.remote_cancelled ? Number(jc.remote_cancelled) : 0;

@@ -399,7 +399,7 @@
   
   function _isH3() {
     const w = window.__lvVideoProvider;
-    return w === "comfyui" || w === "runninghub";
+    return w === "comfyui";
   }
   
   document.addEventListener("provider:changed", () => {
@@ -973,6 +973,23 @@
   
   
   const RES_ALL = ["720P", "1080P", "1K", "2K"];
+  
+  function _syncAspectOptions(model) {
+    const lim = (typeof MODEL_LIMITS !== "undefined" && MODEL_LIMITS[model]) || null;
+    let list = null;
+    if (lim) {
+      for (const k of ["aspects", "aspect_ratios"]) {
+        if (Array.isArray(lim[k]) && lim[k].length) { list = lim[k].slice(); break; }
+      }
+    }
+    if (!list) return;                          
+    const want = (lv.opts && lv.opts.aspect_ratio) || lim.default_aspect_ratio || "16:9";
+    const pick = list.indexOf(want) >= 0 ? want
+               : (list.indexOf(lim.default_aspect_ratio) >= 0 ? lim.default_aspect_ratio : list[0]);
+    lvOptAspect.innerHTML = list.map(a => `<option value="${a}">${a}</option>`).join("");
+    lvOptAspect.value = pick;
+    lv.opts.aspect_ratio = pick;
+  }
   function _syncResOptions(model) {
     
     const lim = (typeof MODEL_LIMITS !== "undefined" && MODEL_LIMITS[model]) || null;
@@ -1018,6 +1035,7 @@
       if (!stored && pool.length) { lv.opts.model = pool[0]; lvOptModel.value = pool[0]; }
       else if (stored && pool.includes(stored)) lvOptModel.value = stored;
     }
+    _syncAspectOptions(lv.opts.model);  
     lvOptAspect.value = lv.opts.aspect_ratio || "16:9";
     _syncResOptions(lv.opts.model);   
     _segRefresh("lvSegModel");
@@ -1082,6 +1100,7 @@
       if (isModel) {
         _modelMismatch = "";             
         _modelMismatchShown = "";
+        _syncAspectOptions(lv.opts.model);  
         _syncResOptions(lv.opts.model);  
         await _checkModelSwitch();       
       }
@@ -2005,7 +2024,7 @@
           try {
             const r = await fetch(API + "/api/optimize-shot-prompt", {
               method: "POST", headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ prompt: text, materials }),
+              body: JSON.stringify({ prompt: text, materials, mode: "ref" }),
             });
             const j = await r.json().catch(() => ({}));
             if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
@@ -2772,14 +2791,23 @@ async function _pickImageForShot(s) {
   
   
   let _pollGen = 0;
+  let _pollSlow = false;
 
   function startPoll() {
     stopPoll();
+    _pollSlow = false;
     pollJob();
     lv.poll = setInterval(pollJob, 4000);
   }
+  
+  function startSlowPoll() {
+    if (lv.poll) clearInterval(lv.poll);
+    _pollSlow = true;
+    lv.poll = setInterval(pollJob, 15000);
+  }
   function stopPoll() {
     _pollGen++;
+    _pollSlow = false;
     if (lv.poll) { clearInterval(lv.poll); lv.poll = null; }
   }
 
@@ -2867,8 +2895,7 @@ async function _pickImageForShot(s) {
         loadJobs();     
       } else if (j.job.status === "cancelled" && !_anyProc) {
         
-        
-        stopPoll();
+        if (!_pollSlow) startSlowPoll();
         loadJobs();     
       } else if (j.job.status !== "processing" && _anyProc) {
         
@@ -3011,6 +3038,18 @@ async function _pickImageForShot(s) {
 
   
   function _fillShotStatusLine(st, s) {
+    
+    const _card = st && st.closest ? st.closest(".lv-shot") : null;
+    const _segNo = _card ? parseInt(_card.dataset.segNo, 10) : 0;
+    const _vi = _segNo ? (parseInt((lv.segVer || {})[_segNo], 10) || 0) : 0;
+    if (_vi > 0) {
+      const _ver = _verOf(_segNo, _vi);
+      if (_ver) {
+        st.className = "lv-shot-st st-hist";
+        st.innerHTML = `<span class="st-dot"></span><span class="st-txt">历史 v${_esc(_ver.ver)}（只读）</span>`;
+        return;
+      }
+    }
     
     let durTxt = "";
     
@@ -3340,8 +3379,14 @@ async function _pickImageForShot(s) {
     const _jobSrc = Object.assign({}, lv.opts || {}, (_ver && _ver.job_opts) || {});
     if (lvPrevSec) lvPrevSec.textContent = "本段时长：" + ((_ver && _ver.seconds) || s.seconds || 5) + "s";
     if (lvPrevStatus) {
-      lvPrevStatus.textContent = "状态：" + _statusCN(s);
-      lvPrevStatus.className = "lv-prev-status s-" + _statusKey(s);
+      
+      if (_ver) {
+        lvPrevStatus.textContent = "状态：历史 v" + _esc(_ver.ver) + "（只读）";
+        lvPrevStatus.className = "lv-prev-status s-muted";
+      } else {
+        lvPrevStatus.textContent = "状态：" + _statusCN(s);
+        lvPrevStatus.className = "lv-prev-status s-" + _statusKey(s);
+      }
     }
     if (lvPrevMeta) {
       const pick = (...vs) => { for (const v of vs) { const t = (v == null ? "" : String(v)).trim(); if (t) return t; } return "—"; };

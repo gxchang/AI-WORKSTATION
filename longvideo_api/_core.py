@@ -1460,11 +1460,9 @@ def _norm_gen_params(raw):
 
 
 
-
-
     try:
-        import server.runninghub_provider as _rhp
-        _lim = _rhp.limits(_rhp.RH_ID) or {}
+        import server.comfyui_provider as _h3p
+        _lim = _h3p.limits(_h3p.MODEL_ID) or {}
     except Exception:
         _lim = {}
     _insts = [str(x.get("v") or x.get("value")) for x in (_lim.get("instance_tiers") or []) if isinstance(x, dict)]
@@ -4490,10 +4488,23 @@ _JOB_LAST_SUBMIT = {}
 _JOB_GAP = {}
 
 
+def _resume_done_seg(seg, lp):
+    
+    return bool(seg.get("status") == "completed" and lp and os.path.exists(lp))
+
+
+def _has_live_executor(job_id):
+    
+    for _k, _t in list(_JOB_THREADS.items()):
+        _kj = _k[0] if isinstance(_k, tuple) else _k
+        if _kj == job_id and getattr(_t, "is_alive", lambda: False)():
+            return True
+    return False
+
+
 def _ensure_running(job_id, only_nos=None, prev_status=None):
     
-    t = _JOB_THREADS.get(job_id)
-    if t and t.is_alive():
+    if _has_live_executor(job_id):
         return False
     th = threading.Thread(target=_run_job, args=(job_id, only_nos, prev_status), daemon=True)
     _JOB_THREADS[job_id] = th
@@ -4548,13 +4559,16 @@ def _run_job(job_id, only_nos=None, prev_status=None):
     _supports_group = bool(getattr(_sub, "supports_native_multi_segment", False))
 
 
+
+
+
+
+
+
+
     for seg in seg_list:
         lp = _seg_path(seg.get("local_path"))
-        if lp and os.path.exists(lp):
-            try:
-                _finished_from_file = os.path.getmtime(lp)
-            except OSError:
-                _finished_from_file = time.time()
+        if _resume_done_seg(seg, lp):
 
 
 
@@ -4563,7 +4577,6 @@ def _run_job(job_id, only_nos=None, prev_status=None):
             else:
                 tails[seg["seg_no"]] = seg.get("tail_frame") or _extract_tail_frame(lp)
             seg_paths[seg["seg_no"]] = lp
-            _update_seg(job_id, seg["seg_no"], status="completed", finished_at=_finished_from_file)
 
             _JOB_LAST_SUBMIT[job_id] = time.time() - SEG_GAP_SEC
 
@@ -4621,17 +4634,18 @@ def _run_job(job_id, only_nos=None, prev_status=None):
             if unit["type"] == "group":
                 anchor = unit["segs"][0]
 
-                if (anchor.get("video_id") and anchor.get("status") == "processing"
-                        and not (anchor.get("local_path")
-                                 and os.path.exists(_seg_path(anchor.get("local_path"))))):
+
+
+
+                if anchor.get("video_id") and anchor.get("status") == "processing":
                     ok, local, tail, err = _resume_group(job_id, unit["segs"])
                 else:
                     ok, local, tail, err = _gen_group(job_id, unit["segs"], unit["common"], _sub)
             else:
                 seg = unit["segs"][0]
 
-                if (seg.get("video_id") and seg.get("status") == "processing"
-                        and not (seg.get("local_path") and os.path.exists(_seg_path(seg.get("local_path"))))):
+
+                if seg.get("video_id") and seg.get("status") == "processing":
                     ok, local, tail, err = _resume_segment(job_id, seg)
                 else:
                     ok, local, tail, err = _gen_segment(job_id, seg, prev_tail)
@@ -4934,7 +4948,43 @@ def _update_job(job_id, **fields):
 
 
 
-_H3_PROMPT_ZH = os.path.join(_ROOT, "prompts", "h3-prompt-writing", "references", "ref-zh.txt")
+
+
+_H3_GUIDE_DIR = os.path.join(_ROOT, "prompts", "h3-prompt-writing", "references")
+_H3_GUIDES = {
+    "ref": os.path.join(_H3_GUIDE_DIR, "ref-zh.txt"),
+    "base": os.path.join(_H3_GUIDE_DIR, "base-zh.txt"),
+}
+_H3_OUTPUT_DIRECTIVE = (
+    "请严格按 system 指南定义的结构与写法改写下面的分镜提示词。"
+    "字段名、引用标签（<Picture N>/<Audio N>/<Video N>/<Subject N>）、时间戳格式，"
+    "以及 <d> 内台词/歌词的原语言一律保持原样，不翻译、不改写；"
+    "只输出指南规定的段落，不要附加任何说明或前后缀。"
+)
+
+
+def _h3_mode_directive(guide, mode):
+    
+    if guide == "ref":
+        return "本次为全参考生成（Ref2VA）：只按 system 指南的六段结构输出。"
+    if str(mode or "").strip().lower() == "keyframe":
+        return ("本次为首尾帧生成（I2VA / FL2VA / L2VA）：只按 system 指南中与实际收到的"
+                "首帧/尾帧相符的那一节输出；其它模式的对齐首行不得出现。")
+
+    return ("本次为纯文字生成（T2VA）：没有参考素材，只按 system 指南中 T2VA 一节输出；"
+            "图片对齐首行属于首尾帧模式，本次不得出现。")
+
+
+def _h3_pick_guide(mode, materials):
+    
+    m = str(mode or "").strip().lower()
+    if m == "ref":
+        return "ref"
+    if m == "keyframe" or m == "text":
+        return "base"
+    if m == "reference":
+        return "ref" if materials else "base"
+    return "ref" if materials else "base"
 
 
 def _shot_opt_err(raw) -> str:
@@ -4956,7 +5006,7 @@ def _shot_opt_err(raw) -> str:
     return tip + ("；原始信息：" + s[:180] if s else "")
 
 
-def _h3_optimize_core(prompt, materials, on_delta=None):
+def _h3_optimize_core(prompt, materials, on_delta=None, mode=None):
     
     import server.llm as _llm
     prompt = prompt or ""
@@ -4965,11 +5015,12 @@ def _h3_optimize_core(prompt, materials, on_delta=None):
     _ok, _why = _llm.configured("storyboard")
     if not _ok:
         return None, (_why or "尚未配置文本模型访问密钥（服务商设置或 .env）")
+    _guide = _h3_pick_guide(mode, materials)
     try:
-        with io.open(_H3_PROMPT_ZH, encoding="utf-8") as f:
+        with io.open(_H3_GUIDES[_guide], encoding="utf-8") as f:
             sys_prompt = f.read()
     except OSError as e:
-        return None, "H3 六段规约读取失败：%s" % e
+        return None, "H3 中文规约（%s）读取失败：%s" % (_guide, e)
 
 
 
@@ -5004,10 +5055,7 @@ def _h3_optimize_core(prompt, materials, on_delta=None):
         lines.append("<%s %s> = %s%s" % (kind, idx, label, note))
     img_order = "、".join(img_ids) if img_ids else "（本次无可用真图）"
     user_text = (
-        "请按 system 指南定义的六段全参考格式改写下面的分镜提示词。"
-        "六个字段名保持英文原样，六段正文一律用中文书写；"
-        "原样保留全部 <Picture N> / <Video N> / <Audio N> 编号与每一句台词（台词按原语言，不翻译）；"
-        "只输出六段，不要附加任何说明或前后缀。\n\n"
+        _H3_OUTPUT_DIRECTIVE + "\n\n" + _h3_mode_directive(_guide, mode) + "\n\n"
         "参考素材：\n" + ("\n".join(lines) or "（无）")
         + "\n\n附图按 " + img_order + " 的顺序排列；未列出的编号没有可用真图，"
         "按文字登记理解，不要臆造画面。\n\n分镜提示词：\n" + prompt
@@ -5017,9 +5065,9 @@ def _h3_optimize_core(prompt, materials, on_delta=None):
         user_content.append({"type": "image_url", "image_url": {"url": b64}})
     messages = [{"role": "system", "content": sys_prompt},
                 {"role": "user", "content": user_content}]
-    print("[SHOT-OPT] 输入=%d字 真图=%d张 后端=%s 模型=%s" % (
-        len(prompt), len(user_content) - 1, _llm.route("storyboard"),
-        _llm.default_model("storyboard")), flush=True)
+    print("[SHOT-OPT] 输入=%d字 真图=%d张 规范=%s(mode=%s) 后端=%s 模型=%s" % (
+        len(prompt), len(user_content) - 1, _guide, mode or "(缺省)",
+        _llm.route("storyboard"), _llm.default_model("storyboard")), flush=True)
     if on_delta is None:
 
         try:
@@ -5085,9 +5133,9 @@ def _h3_optimize_core(prompt, materials, on_delta=None):
     return content, None
 
 
-def _h3_optimize_stream(prompt, materials, on_delta):
+def _h3_optimize_stream(prompt, materials, on_delta, mode=None):
     
-    return _h3_optimize_core(prompt, materials, on_delta=on_delta)
+    return _h3_optimize_core(prompt, materials, on_delta=on_delta, mode=mode)
 
 
 @lv_bp.route("/optimize-shot-prompt", methods=["POST"])
@@ -5096,7 +5144,8 @@ def api_optimize_shot_prompt():
     data = request.get_json(silent=True) or {}
     prompt = data.get("prompt") or ""
     materials = data.get("materials") or []
-    content, err = _h3_optimize_core(prompt, materials)
+    mode = data.get("mode")
+    content, err = _h3_optimize_core(prompt, materials, mode=mode)
     if err:
         if err.startswith("缺少"):
             return jsonify(error=err), 400
@@ -6611,6 +6660,12 @@ def api_delete_jobs_batch():
 
 def _regen_segment_worker(job_id, seg_no, seg, prev_tail, archive_ver=0, prev_status="failed"):
     
+
+
+
+    _regen_key = (job_id, "regen", seg_no)
+    _regen_me = threading.current_thread()
+    _JOB_THREADS[_regen_key] = _regen_me
     try:
 
 
@@ -6702,6 +6757,11 @@ def _regen_segment_worker(job_id, seg_no, seg, prev_tail, archive_ver=0, prev_st
         except Exception:
             pass
         print(f"[ERROR] 单段重提异常 job={job_id} seg#{seg_no}: {type(e).__name__}: {e}", flush=True)
+    finally:
+
+
+        if _JOB_THREADS.get(_regen_key) is _regen_me:
+            _JOB_THREADS.pop(_regen_key, None)
 
 
 @lv_bp.route("/jobs/<job_id>/segment/<int:seg_no>/regen", methods=["POST"])
