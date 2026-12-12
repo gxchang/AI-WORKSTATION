@@ -1535,6 +1535,13 @@ def _submit_image_task(data):
         "prompt": (data.get("_user_prompt") or prompt or "").strip(),
         "seed": data.get("seed"),
     }
+
+
+
+
+    for _dk in ("cameraCtl", "colorGrade", "movieStyle", "movieMove"):
+        if isinstance(data.get(_dk), dict):
+            _user_params[_dk] = data[_dk]
     if _up_size:
         _user_params["size"] = _up_size
     elif data.get("src_size"):

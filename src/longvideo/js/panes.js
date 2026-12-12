@@ -844,11 +844,14 @@
   }
 
   
+  
+  
+  const arLvText = (v) => (v === "adaptive" ? "自动" : v);
   const ARRES = { wrap: null, panel: null, grid: null, sizes: null };
   
   function _syncArResTx() {
     const tx = document.getElementById("lvArResTx");
-    if (tx) tx.textContent = `${lvOptAspect.value} · ${(lvOptRes.value || "").toUpperCase()}`;
+    if (tx) tx.textContent = `${arLvText(lvOptAspect.value)} · ${(lvOptRes.value || "").toUpperCase()}`;
   }
   
   function _renderArResAspects() {
@@ -859,7 +862,7 @@
       const it = document.createElement("div");
       it.className = "ar-it" + (o.value === lvOptAspect.value ? " on" : "");
       it.dataset.val = o.value;
-      it.innerHTML = `<span class="ar-ic">${arIcon(o.value)}</span><span class="ar-lb">${esc(o.value)}</span>`;
+      it.innerHTML = `<span class="ar-ic">${arIcon(o.value)}</span><span class="ar-lb">${esc(arLvText(o.value))}</span>`;
       it.addEventListener("click", (e) => {
         e.stopPropagation();
         lvOptAspect.value = o.value;
@@ -909,6 +912,58 @@
     panel.style.left = left + "px";
     panel.style.top = top + "px";
   }
+  
+  function shotsWithCamera() {
+    const cfg = lv.opts && lv.opts.cameraCtl;
+    const cgCfg = lv.opts && lv.opts.colorGrade;
+    const msCfg = lv.opts && lv.opts.movieStyle;
+    const camOn = !!(window.CameraCtl && cfg && cfg.enabled === true);
+    const hasExtras = camOn || cgCfg || msCfg || (window.MovieMove && (lv.shots || []).some(function (s) {
+      return s.movieMove && (s.movieMove.ids || []).length;
+    }));
+    if (!hasExtras) return lv.shots;
+    return (lv.shots || []).map(function (s) {
+      const c = Object.assign({}, s);
+      if (typeof c.prompt === "string") {
+        if (camOn) c.prompt = window.CameraCtl.append(c.prompt, cfg);
+        if (window.ColorGrade && cgCfg) c.prompt = window.ColorGrade.append(c.prompt, cgCfg);
+        if (window.MovieStyle && msCfg) c.prompt = window.MovieStyle.append(c.prompt, msCfg);
+        
+        if (window.MovieMove && s.movieMove && (s.movieMove.ids || []).length) {
+          c.prompt = window.MovieMove.append(c.prompt, s.movieMove);
+        }
+      }
+      return c;
+    });
+  }
+  
+  function mountLvCamera() {
+    if (!window.CameraCtl) return function () {};
+    const seg = document.getElementById("lvCamCtlSel");
+    if (!seg) return function () {};
+    lv.opts.cameraCtl = lv.opts.cameraCtl || window.CameraCtl.DEF();
+    return window.CameraCtl.mountButton(seg, function () { return lv.opts.cameraCtl; },
+      function (v) { lv.opts.cameraCtl = v; saveDraft(); }, "camCtlPanelLv");
+  }
+  
+  function mountLvColorGrade() {
+    if (!window.ColorGrade) return function () {};
+    const seg = document.getElementById("lvCgSel");
+    if (!seg) return function () {};
+    lv.opts.colorGrade = lv.opts.colorGrade || window.ColorGrade.DEF();
+    return window.ColorGrade.mountButton(seg, function () { return lv.opts.colorGrade; },
+      function (v) { lv.opts.colorGrade = v; saveDraft(); }, "cgPanelLv");
+  }
+  
+  function mountLvMovieStyle() {
+    if (!window.MovieStyle) return function () {};
+    const seg = document.getElementById("lvMsSel");
+    if (!seg) return function () {};
+    lv.opts.movieStyle = lv.opts.movieStyle || window.MovieStyle.DEF();
+    return window.MovieStyle.mountButton(seg, function () { return lv.opts.movieStyle; },
+      function (v) { lv.opts.movieStyle = v; saveDraft(); }, "msPanelLv");
+  }
+  
   function _initArRes() {
     const wrap = document.getElementById("lvSegArRes");
     if (!wrap || typeof closeAllSeg !== "function") return;   
@@ -921,6 +976,10 @@
     ARRES.wrap = wrap; ARRES.panel = panel;
     ARRES.grid = panel.querySelector(".seg-ar-grid");
     ARRES.sizes = panel.querySelector(".arsec-sizes");
+    
+    window.__lvCamPaint = mountLvCamera();
+    window.__lvCgPaint = mountLvColorGrade();
+    window.__lvMsPaint = mountLvMovieStyle();
     wrap._pop = panel;
     if (!segList.includes(wrap)) segList.push(wrap);
     cur.addEventListener("click", (e) => {
@@ -986,7 +1045,7 @@
     const want = (lv.opts && lv.opts.aspect_ratio) || lim.default_aspect_ratio || "16:9";
     const pick = list.indexOf(want) >= 0 ? want
                : (list.indexOf(lim.default_aspect_ratio) >= 0 ? lim.default_aspect_ratio : list[0]);
-    lvOptAspect.innerHTML = list.map(a => `<option value="${a}">${a}</option>`).join("");
+    lvOptAspect.innerHTML = list.map(a => `<option value="${a}">${arLvText(a)}</option>`).join("");
     lvOptAspect.value = pick;
     lv.opts.aspect_ratio = pick;
   }
@@ -1044,6 +1103,16 @@
     _syncArResSeed();                 
     _syncH3JobVis();                  
     _syncH3JobValues();               
+    
+    if (typeof window.__lvCamPaint === "function") window.__lvCamPaint();
+    else window.__lvCamPaint = mountLvCamera();
+    
+    if (typeof window.__lvCgPaint === "function") window.__lvCgPaint();
+    else window.__lvCgPaint = mountLvColorGrade();
+    
+    if (typeof window.__lvMsPaint === "function") window.__lvMsPaint();
+    else window.__lvMsPaint = mountLvMovieStyle();
+    
   }
   function _readOptsFromUI(modelChanged) {
     const _prev = lv.opts || {};
@@ -1434,6 +1503,7 @@
           out += (c.dataset.kind === "audio" ? "音频" : "图") + c.dataset.idx; return;
         }
         if (c.classList && c.classList.contains("lv-ph")) return;          
+        if (c.classList && c.classList.contains("mm-b")) return;           
         const block = _BLOCK_TAGS[c.nodeName] === 1;
         if (block && out && !out.endsWith("\n")) out += "\n";
         walk(c);
@@ -1654,13 +1724,45 @@
     if (_mentionCtxHost) _mentionCtxHost.onCommit(_promptToText(ctx.editor));
     if (needRerender && _mentionCtxHost && _mentionCtxHost.onRerender) _mentionCtxHost.onRerender();
   }
+  
+  function _syncShotMmBubbles(editor, cfg) {
+    if (!window.MovieMove) return;
+    const olds = editor.querySelectorAll(".mm-b");
+    const d = window.MovieMove.normalize(cfg);
+    if (!d.ids.length) { Array.prototype.forEach.call(olds, function (n) { n.remove(); }); return; }
+    const anchor = olds.length ? olds[0] : null;
+    const wrap = document.createElement("span");
+    wrap.innerHTML = window.MovieMove.tagHtml(d);
+    const tags = wrap.querySelectorAll(".mm-b");
+    Array.prototype.forEach.call(tags, function (t) {
+      t.contentEditable = "false";
+      editor.insertBefore(t, anchor);
+    });
+    Array.prototype.forEach.call(olds, function (n) { n.remove(); });
+  }
+  function _shotMmFromBubbles(editor, cfg) {
+    if (!window.MovieMove || !cfg) return null;
+    const alive = Array.prototype.map.call(editor.querySelectorAll(".mm-b[data-mm-id]"), function (n) {
+      return n.getAttribute("data-mm-id");
+    });
+    const old = (cfg.ids || []).slice();
+    if (alive.length === old.length && old.every(function (id, i) { return id === alive[i]; })) return null;
+    return Object.assign({}, cfg, { ids: alive });
+  }
+  
+  const _lvShotMmPaints = new Map();
+
   function createRichPromptEditor(host) {
     const editor = document.createElement("div");
     editor.className = "lv-prompt-edit";
     if (host.big) editor.classList.add("lv-prompt-big");
     editor.contentEditable = "true";
     editor.setAttribute("data-placeholder", host.placeholder || "");
-    const render = (text, mats) => { editor.innerHTML = _promptToHtml(text || "", mats || host.getMats()); };
+    
+    const render = (text, mats) => {
+      editor.innerHTML = _promptToHtml(text || "", mats || host.getMats());
+      if (host.getMm) _syncShotMmBubbles(editor, host.getMm());
+    };
     render(host.text || "", host.getMats());
     editor.addEventListener("focus", () => { _mentionCtxHost = host; });
     let _lvComposing = false;
@@ -1668,17 +1770,20 @@
     editor.addEventListener("compositionend", () => {
       _lvComposing = false;
       _mentionCtxHost = host;
+      if (host.onMmSync) host.onMmSync();
       if (host.onCommit) host.onCommit(_promptToText(editor));
       _detectMention(editor);
       _sweepAssetTags(editor, host);
     });
     editor.addEventListener("input", () => {
       _mentionCtxHost = host;
+      if (!_lvComposing && host.onMmSync) host.onMmSync();   
       if (host.onCommit) host.onCommit(_promptToText(editor));
       _detectMention(editor);
       if (!_lvComposing) _sweepAssetTags(editor, host);
     });
     editor.addEventListener("blur", () => {
+      if (host.onMmSync) host.onMmSync();
       if (host.onCommit) host.onCommit(_promptToText(editor));
       setTimeout(() => { if (_mentionCtx && _mentionCtx.editor === editor) _hideMention(); }, 150);
     });
@@ -1748,6 +1853,7 @@
   function renderShots() {
     
     
+    _lvShotMmPaints.clear();   
     lvShots.innerHTML = "";
     
     lv.shots.forEach((s, idx) => {
@@ -1962,6 +2068,28 @@
       if (_isH3() && !_isHist) {   
         const _h3p = _h3SegParamsHtml(s, idx);
         if (_h3p.html) headActs.insertAdjacentHTML("beforebegin", _h3p.html);
+      }
+      
+      if (window.MovieMove && !_isHist) {
+        if (!s.movieMove) s.movieMove = window.MovieMove.DEF();
+        const _mmWrap = document.createElement("div");
+        _mmWrap.innerHTML = window.MovieMove.buttonHtml("lvMmShot_" + _segNo);
+        const _mmSeg = _mmWrap.firstElementChild;
+        
+        _mmSeg.setAttribute("data-pop-anchor", "self");
+        headActs.insertAdjacentElement("beforebegin", _mmSeg);
+        const _mmPaint = window.MovieMove.mountButton(
+          _mmSeg,
+          function () { return s.movieMove; },
+          function (v) {
+            s.movieMove = v;
+            saveDraft();
+            const _editEl = div.querySelector(".lv-prompt-edit");
+            if (_editEl) _syncShotMmBubbles(_editEl, s.movieMove);
+          },
+          "mmPanelLvShot_" + _segNo
+        );
+        if (_mmPaint) _lvShotMmPaints.set(_segNo, _mmPaint);
       }
       
       const copyBtn = document.createElement("button");
@@ -2324,7 +2452,18 @@
         text: _isHist ? (_ver.prompt || "") : (s.prompt || ""),
         placeholder: "本镜提示词（写足：场景+角色外貌+互动+对白(声线：台词，嘴形同步)+SFX+风格，不限制字数）。输入 @ 可把本镜素材缩略图插入此处。",
         getMats: () => _matsForShot(_promptOwner),
+        getMm: () => (_isHist ? null : s.movieMove),   
         onCommit: (t) => { if (_isHist) return; s.prompt = t; saveDraft(); },
+        
+        onMmSync: () => {
+          if (_isHist || !window.MovieMove) return;
+          const next = _shotMmFromBubbles(ed.el, s.movieMove);
+          if (!next) return;
+          s.movieMove = next;
+          const _paint = _lvShotMmPaints.get(_segNo);
+          if (_paint) _paint();
+          saveDraft();
+        },
         onAddMaterial: (kind, name, url) => {
           if (kind === "image") {
             s.images = s.images || []; s.images_urls = s.images_urls || [];
@@ -2338,6 +2477,7 @@
         onRerender: () => renderShots(),
       });
       if (_isHist) ed.el.contentEditable = "false";   
+      
       wrap.appendChild(ed.el);
       div.appendChild(wrap);
 
@@ -2714,7 +2854,7 @@ async function _pickImageForShot(s) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             job_id: lv.jobId || null,
-            shots: lv.shots,
+            shots: shotsWithCamera(),   
             assets: _cleanAssets(lv.assets),
             script: lvScript ? lvScript.value : "",
             
@@ -2768,7 +2908,7 @@ async function _pickImageForShot(s) {
         r = await fetch(API + "/api/jobs", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            job_id: lv.jobId, shots: lv.shots,
+            job_id: lv.jobId, shots: shotsWithCamera(),   
             assets: _cleanAssets(lv.assets), script: lvScript ? lvScript.value : "",
             seg_nos: segNos, gen_params: lv.opts || {},
           }),
@@ -3109,6 +3249,14 @@ async function _pickImageForShot(s) {
     const _shot = (lv.shots || [])[n - 1];
     const _prompt = _shot && typeof _shot.prompt === "string" ? _shot.prompt : (s.prompt || "");
     
+    let _sendPrompt = window.CameraCtl ? window.CameraCtl.append(_prompt, lv.opts && lv.opts.cameraCtl) : _prompt;
+    if (window.ColorGrade) _sendPrompt = window.ColorGrade.append(_sendPrompt, lv.opts && lv.opts.colorGrade);
+    if (window.MovieStyle) _sendPrompt = window.MovieStyle.append(_sendPrompt, lv.opts && lv.opts.movieStyle);
+    
+    if (window.MovieMove && _shot && _shot.movieMove && (_shot.movieMove.ids || []).length) {
+      _sendPrompt = window.MovieMove.append(_sendPrompt, _shot.movieMove);
+    }
+    
     
     const _sec = _shot && _shot.estimated_seconds ? parseInt(_shot.estimated_seconds, 10) : undefined;
     
@@ -3132,7 +3280,7 @@ async function _pickImageForShot(s) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: _prompt, seconds: _sec,
+          prompt: _sendPrompt, seconds: _sec,
           post_refine: _pr, post_face: _pf,
           aspect_ratio: _asp, resolution: _res,
           gen_params: lv.opts || {},

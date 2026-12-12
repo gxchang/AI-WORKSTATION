@@ -200,6 +200,45 @@
                 <div class="arsec-foot"><button type="button" class="arsec-done">完成</button></div>
               </div>
             </div>
+            
+            <div class="seg camctl-seg" id="lvCamCtlSel" data-seg="camctl" data-scope="video image">
+              <button type="button" class="seg-cur">
+                <svg class="cam-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <defs><linearGradient id="camBodyLv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a89bff"/><stop offset=".48" stop-color="#6f5be8"/><stop offset="1" stop-color="#3b2e82"/></linearGradient>
+                  <linearGradient id="camLensLv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0bd"/><stop offset=".45" stop-color="#ffc46b"/><stop offset="1" stop-color="#ff7a9c"/></linearGradient></defs>
+                  <path d="M3 8.6h3.3l1.4-2.3c.3-.5.9-.9 1.5-.9h4.6c.6 0 1.2.4 1.5.9l1.4 2.3H21c1.1 0 2 .9 2 2v7c0 1.1-.9 2-2 2H3c-1.1 0-2-.9-2-2v-7c0-1.1.9-2 2-2z" fill="url(#camBodyLv)"/>
+                  <path d="M3 8.6h18v2.4H3z" fill="#b4a8ff" opacity=".18"/><rect x="4.6" y="6.6" width="3.4" height="2" rx=".7" fill="#5ee6d0"/>
+                  <circle cx="12" cy="14" r="4.6" fill="#211b43" stroke="url(#camLensLv)" stroke-width="1.3"/><circle cx="12" cy="14" r="2.9" fill="#204f88"/><circle cx="12" cy="14" r="1.6" fill="#8be8ff"/><circle cx="10.9" cy="12.9" r=".9" fill="#fff" opacity=".9"/><circle cx="19.2" cy="11.2" r="1" fill="#5ee6d0"/>
+                </svg>
+                <span class="seg-tx camctl-tx">摄影机</span><span class="seg-ar ic ic-chevron-down"></span>
+              </button>
+            </div>
+            
+            <div class="seg cg-seg" id="lvCgSel" data-seg="cg" data-scope="video image">
+              <button type="button" class="seg-cur">
+                <svg class="cg-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <defs><linearGradient id="cgWheelLv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5b8a"/><stop offset=".28" stop-color="#ffd15b"/><stop offset=".55" stop-color="#5ee6a8"/><stop offset=".78" stop-color="#5aa8ff"/><stop offset="1" stop-color="#a86bff"/></linearGradient></defs>
+                  <circle cx="12" cy="12" r="9.2" fill="url(#cgWheelLv)"/><circle cx="12" cy="12" r="3.4" fill="#fff" opacity=".92"/>
+                  <circle cx="7.4" cy="9.2" r="1.25" fill="#fff" opacity=".85"/><circle cx="16.2" cy="8.4" r="1.25" fill="#fff" opacity=".85"/><circle cx="15.4" cy="16.6" r="1.25" fill="#fff" opacity=".85"/>
+                </svg>
+                <span class="seg-tx cg-tx">配色</span><span class="seg-ar ic ic-chevron-down"></span>
+              </button>
+            </div>
+            
+            <div class="seg ms-seg" id="lvMsSel" data-seg="ms" data-scope="video image">
+              <button type="button" class="seg-cur">
+                <svg class="ms-ico" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <rect x="2.5" y="5" width="19" height="14" rx="2.6" fill="#7A5CFF"/>
+                  <rect x="2.5" y="5" width="19" height="14" rx="2.6" fill="none" stroke="#C9B8FF" stroke-width="1"/>
+                  <path d="M6.5 5v14M17.5 5v14" stroke="#fff" stroke-width="1.6" opacity=".9"/>
+                  <circle cx="12" cy="12" r="3.4" fill="#FFD166"/><circle cx="12" cy="12" r="1.7" fill="#fff" opacity=".95"/>
+                  <circle cx="5" cy="8" r=".8" fill="#5EE6D0"/><circle cx="5" cy="16" r=".8" fill="#5EE6D0"/>
+                  <circle cx="19" cy="8" r=".8" fill="#FF8FB1"/><circle cx="19" cy="16" r=".8" fill="#FF8FB1"/>
+                </svg>
+                <span class="seg-tx ms-tx">风格</span><span class="seg-ar ic ic-chevron-down"></span>
+              </button>
+            </div>
+            
             <div class="lv-actions" id="lvStep2Act" hidden>
               <button class="lv-btn primary" id="lvTo3">批量生成</button>
             </div>
