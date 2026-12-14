@@ -9,7 +9,7 @@
 <title>AI生成工作台</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEyIDExIDY0IDY3Ij48ZGVmcz48cmFkaWFsR3JhZGllbnQgaWQ9ImIiIGN4PSIzNCUiIGN5PSIyNCUiIHI9IjgyJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjNjQ1YzdhIi8+PHN0b3Agb2Zmc2V0PSIuNTIiIHN0b3AtY29sb3I9IiM0NjNmNWIiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyOTI0MzgiLz48L3JhZGlhbEdyYWRpZW50PjxyYWRpYWxHcmFkaWVudCBpZD0iZSIgY3g9IjQyJSIgY3k9IjMwJSIgcj0iNzYlIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNmZmU2YjgiLz48c3RvcCBvZmZzZXQ9Ii40NiIgc3RvcC1jb2xvcj0iI2Q4YTA1NCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzdjNTIyMCIvPjwvcmFkaWFsR3JhZGllbnQ+PC9kZWZzPjxwYXRoIGQ9Ik0yNCAzMyBRMjAgMTEgMzMgMTkgUTQxIDI0IDQxIDM0IFoiIGZpbGw9InVybCgjYikiLz48cGF0aCBkPSJNNjQgMzMgUTY4IDExIDU1IDE5IFE0NyAyNCA0NyAzNCBaIiBmaWxsPSJ1cmwoI2IpIi8+PHBhdGggZD0iTTQ0IDE1IEM2MyAxNSA3NiAyOSA3NiA0OCBDNzYgNjcgNjMgNzggNDQgNzggQzI1IDc4IDEyIDY3IDEyIDQ4IEMxMiAyOSAyNSAxNSA0NCAxNSBaIiBmaWxsPSJ1cmwoI2IpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjU1IiBjeT0iNDYiIHJ4PSI5LjYiIHJ5PSIxMS40IiBmaWxsPSJ1cmwoI2UpIi8+PGVsbGlwc2UgY3g9IjMzIiBjeT0iNDciIHJ4PSIyLjkiIHJ5PSI4IiBmaWxsPSIjMzMyNDEzIiBvcGFjaXR5PSIuODUiLz48ZWxsaXBzZSBjeD0iNTUiIGN5PSI0NyIgcng9IjIuOSIgcnk9IjgiIGZpbGw9IiMzMzI0MTMiIG9wYWNpdHk9Ii44NSIvPjxjaXJjbGUgY3g9IjMwIiBjeT0iNDIiIHI9IjIuNyIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjkyIi8+PGNpcmNsZSBjeD0iNTIiIGN5PSI0MiIgcj0iMi43IiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuOTIiLz48cGF0aCBkPSJNNDEgNTkgTDQ3IDU5IEw0NCA2Mi41IFoiIGZpbGw9IiNkOThjYWUiLz48cGF0aCBkPSJNNDQgNjIuNSBRNDAgNjcgMzYgNjQgTTQ0IDYyLjUgUTQ4IDY3IDUyIDY0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlN2MyZDMiIHN0cm9rZS13aWR0aD0iMS40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIG9wYWNpdHk9Ii43Ii8+PC9zdmc+">
 
-<link rel="stylesheet" href="/api/base_style.css?v=20261212202305">
+<link rel="stylesheet" href="/api/base_style.css?v=20261213162928">
 <script>
 
 try { var _wbv = localStorage.getItem("wb_cur_view"); if (_wbv && _wbv !== "session") document.documentElement.classList.add("boot-defer"); } catch (e) {}
@@ -46,9 +46,9 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
     
     <div class="upd-entry" id="updEntry" hidden>
       <button type="button" class="upd-badge" id="updBadge"><span class="upd-ver" id="updVer"></span><span class="upd-tip" id="updTip" hidden>可更新</span></button>
+      
       <div class="upd-panel" id="updPanel" hidden>
         <div class="upd-notes" id="updNotes"></div>
-        <button type="button" class="upd-apply" id="updApply" hidden>下载并更新</button>
       </div>
     </div>
   </div>
@@ -848,7 +848,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
 
 <script src="/api/waveform.js?v=20261010a"></script>
 
-<script src="/api/longvideo_ui.js?v=20261212202305"></script>
+<script src="/api/longvideo_ui.js?v=20261213162928"></script>
 <div class="at-pop" id="atpop" data-page-node-id="RouEFDOwMOhgyF1Ngo2Ym9">
   <div class="at-hd" id="atHead" data-page-node-id="i0vFw3jzxFqIJpw8v6A4QP">选择素材插入</div>
   <div id="atList" data-page-node-id="l2hwoVK4rSw6pEqG2URnEL"></div>
@@ -1031,7 +1031,53 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <div class="amp-list" id="agentModelPrefList"></div>
 </div>
 
-<script src="/api/base_ui.js?v=20261212202305"></script>
+
+<div class="upd-modal" id="updModal" hidden>
+  <div class="upd-modal-mask" id="updMask"></div>
+  <div class="upd-modal-card" role="dialog" aria-modal="true" aria-label="版本更新说明">
+    <div class="upd-modal-hd">
+      <span class="upd-modal-title">版本更新</span>
+      <span class="upd-modal-ver" id="updModalVer"></span>
+      <button type="button" class="upd-modal-x" id="updModalX" aria-label="关闭">×</button>
+    </div>
+    <div class="upd-modal-body upd-md" id="updMd"></div>
+    <div class="upd-modal-ft">
+      <button type="button" class="upd-modal-apply" id="updApply">下载并更新</button>
+    </div>
+  </div>
+</div>
+<style>
+  .upd-modal{position:fixed;inset:0;z-index:10500;display:flex;align-items:center;justify-content:center;padding:24px}
+  .upd-modal[hidden]{display:none}
+  .upd-modal-mask{position:absolute;inset:0;background:rgba(20,21,28,.55)}
+  .upd-modal-card{position:relative;width:min(680px,100%);max-height:min(82vh,760px);display:flex;flex-direction:column;background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh-lg);overflow:hidden}
+  .upd-modal-hd{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .upd-modal-title{font-size:15px;font-weight:500}
+  .upd-modal-ver{font-size:11.5px;color:var(--vio);padding:2px 9px;border-radius:8px;background:var(--vio-soft);font-family:var(--font-mono)}
+  .upd-modal-x{margin-left:auto;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:none;border-radius:7px;background:transparent;color:var(--mut);font-size:20px;line-height:1;cursor:pointer}
+  .upd-modal-x:hover{background:var(--card-2);color:var(--txt)}
+  .upd-modal-body{flex:1;overflow:auto;padding:18px 22px;font-size:13px;line-height:1.7}
+  .upd-modal-ft{display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid var(--line)}
+  .upd-modal-apply{margin-left:auto;padding:9px 18px;border:1px solid var(--vio-line);border-radius:9px;background:var(--vio);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+  .upd-modal-apply:hover{filter:brightness(1.07)}
+  .upd-modal-apply:disabled{opacity:.6;cursor:default}
+  .upd-md h1,.upd-md h2,.upd-md h3{font-weight:500;line-height:1.4;margin:16px 0 8px}
+  .upd-md h1{font-size:17px}.upd-md h2{font-size:15px}.upd-md h3{font-size:13.5px}
+  .upd-md h1:first-child,.upd-md h2:first-child,.upd-md h3:first-child{margin-top:0}
+  .upd-md p{margin:8px 0}
+  .upd-md ul,.upd-md ol{margin:8px 0;padding-left:22px}
+  .upd-md li{margin:3px 0}
+  .upd-md strong{font-weight:500;color:var(--txt)}
+  .upd-md a{color:var(--vio);text-decoration:none}
+  .upd-md a:hover{text-decoration:underline}
+  .upd-md img{display:block;max-width:100%;height:auto;margin:10px 0;border-radius:10px;border:1px solid var(--line)}
+  .upd-md code{font-family:var(--font-mono);background:var(--card-2);padding:1px 5px;border-radius:5px;font-size:12px}
+  .upd-md pre{background:var(--card-2);padding:12px 14px;border-radius:9px;overflow:auto;margin:10px 0}
+  .upd-md pre code{background:transparent;padding:0}
+  .upd-md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+</style>
+
+<script src="/api/base_ui.js?v=20261213162928"></script>
 
   <script src="/api/assets_ui.js?v=20261126a"></script>
   <script src="/api/assets_picker.js?v=20261126a"></script>
@@ -1041,7 +1087,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <script src="/api/canvas_manager.js?v=20261104a"></script>
   
   <script src="/api/canvas_timeline.js?v=20261104c"></script>
-  <script src="/api/canvas_stage.js?v=20261212202305"></script>
+  <script src="/api/canvas_stage.js?v=20261213162928"></script>
 <script src="/api/tts_upload.js?v=20260918d"></script>
 <script src="/api/audio_ui.js?v=20261206a"></script>
 
@@ -1066,6 +1112,5 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   btn.addEventListener("click",function(){ setTheme(root.getAttribute("data-theme")!=="dark"); });
 })();
 </script>
-
 </body>
 </html>

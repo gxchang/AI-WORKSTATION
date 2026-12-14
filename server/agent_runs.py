@@ -80,12 +80,175 @@ def _ensure_table():
             )""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status)")
+
+
+
+
+
+
+            conn.execute("""CREATE TABLE IF NOT EXISTS agent_turns(
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                run_id TEXT,
+                user_text TEXT,
+                assistant_text TEXT,
+                plan_flag INTEGER NOT NULL DEFAULT 0,
+                created_at REAL
+            )""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_turns_session ON agent_turns(session_id, created_at)")
+
+
+
+
+
+
+            conn.execute("""CREATE TABLE IF NOT EXISTS agent_artifacts(
+                session_id TEXT NOT NULL,
+                step TEXT NOT NULL,
+                content TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                source_run_id TEXT,
+                created_at REAL,
+                updated_at REAL,
+                PRIMARY KEY(session_id, step)
+            )""")
             conn.commit()
         finally:
             conn.close()
 
 
 _ensure_table()
+
+
+
+def turn_add(session_id, run_id, user_text, assistant_text, plan_flag=False):
+    
+    if not session_id:
+        return False
+    rid = str(run_id or uuid.uuid4().hex[:12])
+    now = time.time()
+    with _LOCK:
+        conn = _conn()
+        try:
+            conn.execute(
+                "INSERT INTO agent_turns(id,session_id,run_id,user_text,assistant_text,plan_flag,created_at) "
+                "VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(id) DO UPDATE SET user_text=excluded.user_text,"
+                "assistant_text=excluded.assistant_text,plan_flag=excluded.plan_flag",
+                (rid, session_id, run_id, user_text or "", assistant_text or "",
+                 1 if plan_flag else 0, now))
+            conn.commit()
+        finally:
+            conn.close()
+    return True
+
+
+def has_turns(session_id):
+    
+    if not session_id:
+        return False
+    with _LOCK:
+        conn = _conn()
+        try:
+            r = conn.execute("SELECT 1 FROM agent_turns WHERE session_id=? LIMIT 1",
+                             (session_id,)).fetchone()
+        finally:
+            conn.close()
+    return bool(r)
+
+
+def turn_history(session_id):
+    
+    if not session_id:
+        return [], 0
+    with _LOCK:
+        conn = _conn()
+        try:
+            rows = conn.execute(
+                "SELECT user_text,assistant_text FROM agent_turns WHERE session_id=? ORDER BY created_at,id",
+                (session_id,)).fetchall()
+        finally:
+            conn.close()
+    out = []
+    for r in rows:
+        u = r["user_text"] or ""
+        a = r["assistant_text"] or ""
+        if u.strip():
+            out.append({"role": "user", "content": u})
+        if a.strip():
+            out.append({"role": "assistant", "content": a})
+    return out, len(out)
+
+
+def turn_plan_flags(session_id):
+    
+    if not session_id:
+        return False
+    with _LOCK:
+        conn = _conn()
+        try:
+            r = conn.execute("SELECT 1 FROM agent_turns WHERE session_id=? AND plan_flag=1 LIMIT 1",
+                             (session_id,)).fetchone()
+        finally:
+            conn.close()
+    return bool(r)
+
+
+
+
+
+ARTIFACT_STEPS = ("outline", "script", "assets", "storyboard", "refgen")
+
+
+def artifact_save(session_id, step, content, source_run_id=None):
+    
+    if not session_id or step not in ARTIFACT_STEPS or not isinstance(content, str) or not content.strip():
+        return False
+    now = time.time()
+    with _LOCK:
+        conn = _conn()
+        try:
+            conn.execute(
+                "INSERT INTO agent_artifacts(session_id,step,content,version,source_run_id,created_at,updated_at) "
+                "VALUES(?,?,?,1,?,?,?) "
+                "ON CONFLICT(session_id,step) DO UPDATE SET content=excluded.content,"
+                "version=agent_artifacts.version+1,source_run_id=excluded.source_run_id,updated_at=excluded.updated_at",
+                (session_id, step, content, source_run_id, now, now))
+            conn.commit()
+        finally:
+            conn.close()
+    return True
+
+
+def artifact_get(session_id, step):
+    
+    if not session_id or step not in ARTIFACT_STEPS:
+        return None
+    with _LOCK:
+        conn = _conn()
+        try:
+            r = conn.execute(
+                "SELECT content,version,source_run_id,created_at,updated_at FROM agent_artifacts "
+                "WHERE session_id=? AND step=?", (session_id, step)).fetchone()
+        finally:
+            conn.close()
+    return dict(r) if r else None
+
+
+def artifact_all(session_id):
+    
+    if not session_id:
+        return {}
+    with _LOCK:
+        conn = _conn()
+        try:
+            rows = conn.execute(
+                "SELECT step,content,version,source_run_id,created_at,updated_at FROM agent_artifacts "
+                "WHERE session_id=?", (session_id,)).fetchall()
+        finally:
+            conn.close()
+    got = {r["step"]: dict(r) for r in rows}
+    return {s: got[s] for s in ARTIFACT_STEPS if s in got}
 
 
 def create(session_id=None):

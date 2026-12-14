@@ -2166,7 +2166,7 @@ def _load_agent_sessions():
 def _delete_agent_session(sid):
     
     _ensure_db()
-    ntask, nhist, nrun = 0, 0, 0
+    ntask, nhist, nrun, nturn, nart = 0, 0, 0, 0, 0
     with _DB_LOCK:
         conn = _db_conn()
         try:
@@ -2188,6 +2188,21 @@ def _delete_agent_session(sid):
             cur_run = conn.execute(
                 "DELETE FROM agent_runs WHERE session_id=?", (sid,))
             nrun = cur_run.rowcount or 0
+
+
+
+            try:
+                cur_turn = conn.execute(
+                    "DELETE FROM agent_turns WHERE session_id=?", (sid,))
+                nturn = cur_turn.rowcount or 0
+            except sqlite3.OperationalError:
+                pass
+            try:
+                cur_art = conn.execute(
+                    "DELETE FROM agent_artifacts WHERE session_id=?", (sid,))
+                nart = cur_art.rowcount or 0
+            except sqlite3.OperationalError:
+                pass
             _h0 = conn.execute("SELECT COUNT(*) AS c FROM history").fetchone()["c"]
             _purge_history_rows(conn, [sid])
             nhist = _h0 - conn.execute("SELECT COUNT(*) AS c FROM history").fetchone()["c"]
@@ -2205,7 +2220,7 @@ def _delete_agent_session(sid):
         finally:
             conn.close()
     return {"ok": True, "existed": existed, "tasks": ntask, "history": nhist,
-            "agentRuns": nrun}
+            "agentRuns": nrun, "agentTurns": nturn, "agentArtifacts": nart}
 
 
 def _save_agent_sessions(data):

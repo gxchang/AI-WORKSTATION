@@ -2246,9 +2246,62 @@ def _agent_plan_armed(hist):
     for h in reversed(hist):
         if not isinstance(h, dict) or h.get("role") != "assistant":
             continue
-        if str(h.get("content") or "").strip():
+        content = str(h.get("content") or "")
+        if AGENT_PLAN_HEAD in content or AGENT_PLAN_ASK in content:
             return True
     return False
+
+
+def _agent_turn_user_text(messages):
+    
+    if not messages:
+        return ""
+    last = messages[-1]
+    if not isinstance(last, dict) or last.get("role") != "user":
+        return ""
+    c = last.get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        for p in c:
+            if isinstance(p, dict) and p.get("type") == "text":
+                return str(p.get("text") or "")
+    return ""
+
+
+def _agent_record_turn(session_id, run_id, messages, done_ev):
+    
+    if not session_id or not isinstance(done_ev, dict):
+        return
+    try:
+        user_text = _agent_turn_user_text(messages)
+        assist = str(done_ev.get("text") or "").strip()
+        if not assist:
+            assist = str(done_ev.get("summary") or "").strip()
+        plan = (AGENT_PLAN_HEAD in assist) or (AGENT_PLAN_ASK in assist)
+        _runst.turn_add(session_id, run_id, user_text, assist, plan)
+    except Exception as e:
+        print(f"[agent-turns] 记录回合失败（不影响本轮）：{e}", flush=True)
+
+
+def _agent_authoritative_history(session_id, fallback):
+    
+    fb = fallback if isinstance(fallback, list) else []
+    if _runst.has_turns(session_id):
+        hist, _ = _runst.turn_history(session_id)
+        backend_texts = {h["content"] for h in hist}
+
+
+        for h in fb:
+            if not isinstance(h, dict) or h.get("role") != "assistant":
+                continue
+            c = h.get("content")
+            if isinstance(c, str) and c.startswith("[系统记录]") and c not in backend_texts:
+                hist.append({"role": "assistant", "content": c})
+                backend_texts.add(c)
+
+        return hist, _runst.turn_plan_flags(session_id), "backend"
+    return fb, _agent_plan_armed(fb), "fallback"
 
 
 _AGENT_PLAN_LABEL = {
@@ -2263,6 +2316,7 @@ _AGENT_PLAN_LABEL = {
 
     "optimize_h3_prompt": "优化 H3 提示词",
     "read_screenplay_rules": "读取创作规则",
+    "confirm_step": "固化确认产物",
     "register_assets": "登记素材",
 }
 _AGENT_PLAN_FIELDS = {
@@ -2280,6 +2334,7 @@ _AGENT_PLAN_FIELDS = {
     "submit_longvideo_job": (("name", "任务名"), ("script", "分镜表")),
     "optimize_h3_prompt": (("prompt", "待优化提示词"),),
     "read_screenplay_rules": (("stage", "阶段"),),
+    "confirm_step": (("step", "步骤"),),
     "register_assets": (("assets", "素材清单"),),
 }
 
@@ -2358,15 +2413,18 @@ AGENT_SYSTEM_PROMPT = (
     "先调用 read_screenplay_rules，stage 传 story_idea 读取本阶段规则原文，再严格按规则写出故事大纲"
     "（故事概览、角色表含愿望与恐惧与角色弧线、三幕式、5–7 个情节点、主题与情感曲线），用文字呈现给用户确认。"
     "大纲只搭框架，不写台词、不写场景细节、不写镜头语言；用户已给的设定只在空缺处补全，不推翻。"
-    "等用户说「可以 / 没问题 / 确认」再继续。\n"
+    "等用户说「可以 / 没问题 / 确认」再继续：用户一点头，立刻调用 confirm_step(step=outline) 把这份大纲原文固化，"
+    "再进入下一步；固化时不要复述或改写大纲内容，step 传对即可，原文由系统自动保存。\n"
     "   · 第2步（写分场剧本）：大纲确认后，先调用 read_screenplay_rules，stage 传 story_script "
     "读取本阶段规则原文，再严格按规则写出完整的分场拍摄剧本并交给用户确认。"
     "动作描述只写可见动作表情 / 可闻声音台词 / 可拍画面信息，不写心理活动与作者解释；"
-    "信息揭示、关系变化、谈判对抗必须写出有效对话。用户确认后的剧本原文就是第4步拆分镜表的依据。\n"
+    "信息揭示、关系变化、谈判对抗必须写出有效对话。用户确认后的剧本原文就是第4步拆分镜表的依据。"
+    "用户点头后立刻调用 confirm_step(step=script) 固化这份剧本原文（不传正文、只传 step），再进入下一步。\n"
     "     用户已有脚本、或明确不要写剧本时，可跳过第1、2步，直接从第3步开始。\n"
-    "     第1、2、3、4、5步只调用 read_screenplay_rules 这一个只读工具：必须先读规则再写，"
-    "不读规则就直接写大纲、剧本、素材清单、分镜表或生图提示词视为违规；这五步同轮严禁调用任何生成、素材或建草稿工具。"
-    "此时通用约定第 1、2 条（能用工具就调工具 / 参数缺失不反问）不适用。\n"
+    "     第1、2、3、4、5步在「产出轮」只调用 read_screenplay_rules 这一个只读工具：必须先读规则再写，"
+    "不读规则就直接写大纲、剧本、素材清单、分镜表或生图提示词视为违规；产出轮严禁调用任何生成、素材或建草稿工具。"
+    "唯一的例外是「确认轮」——用户明确点头后调用 confirm_step 固化该步原文，这是必做动作，不算违规；"
+    "确认轮除 confirm_step 外仍不得调用其他工具。此时通用约定第 1、2 条（能用工具就调工具 / 参数缺失不反问）不适用。\n"
     "   · 第3步（素材清单）：先调用 read_screenplay_rules，stage 传 assets 读取本阶段规则原文，"
     "再严格按规则遍历全剧本抽取素材（角色 / 物品道具 / 场景，含主体与变体），用文字呈现给用户确认。"
     "不读规则就直接列清单视为违规。清单按规则的字段输出（类型 / 性别 / 主体来源 / 对应素材 / 主体 / 变体 / 音色描述等），"
@@ -2374,12 +2432,15 @@ AGENT_SYSTEM_PROMPT = (
     "主体来源只有两档：用户已上传参考图 / 待生成主体，用户已确认沿用的形象绝不重画。"
     "「对应素材」写该条资产对应的上传图编号（对话素材清单里的 图1 / 图2 …，没有就写「无」），"
     "必须单独成行，绝不能混进「主体」描述里（那段落会原样当生图提示词，写进「参考图1」会污染画面）。"
-    "这一步除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」再继续。\n"
+    "这一步产出轮除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」后立刻"
+    "调用 confirm_step(step=assets) 固化这份清单原文（不传正文、只传 step）再继续。\n"
     "     - 角色声线项：需标注归属角色（owner）、该角色的台词或旁白文本、音色（按规则的固定字段写，第7步直接用它配音）。\n"
     "   · 第4步（分镜表）：用户确认第3步清单后，先调用 read_screenplay_rules，stage 传 script_chunk "
     "读取本阶段规则原文，再严格按规则把第2步确认的剧本拆成六列分镜表（镜号 / 景别角度 / 画面描述 / 声音 / 运镜 / 时长），"
     "用文字呈现给用户确认。不读规则就直接拆镜视为违规。"
-    "这一步除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」再进入第5步。\n"
+    "这一步产出轮除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」后立刻"
+    "调用 confirm_step(step=storyboard) 固化这份分镜表原文（不传正文、只传 step）再进入第5步——"
+    "这一步的固化最关键：最后提交长视频任务时的分镜表就以它为准，绝不能靠记忆复述。\n"
     "   · 第5步（生图提示词）：用户确认第4步分镜表后，先调用 read_screenplay_rules，stage 传 story_ref_gen "
     "读取本阶段规则原文，再严格按规则把清单逐条拼成【生图表】交给用户确认。"
     "不读规则就直接拼提示词视为违规。"
@@ -2388,7 +2449,8 @@ AGENT_SYSTEM_PROMPT = (
     "每条必须写全：kind（character / scene / prop）、主体来源、对应素材、生成方式（沿用原图 / 重新生成）、"
     "画幅、分辨率、风格参考、prompt（一整段可直接提交）。"
     "画幅严格按规格：角色与场景 16:9、物品与产品 1:1，不随用户口语文风漂移；分辨率一律 2K。"
-    "这一步除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」再进入第6步。\n"
+    "这一步产出轮除 read_screenplay_rules 外不调用任何工具，等用户说「可以 / 没问题 / 确认」后立刻"
+    "调用 confirm_step(step=refgen) 固化这份生图表原文（不传正文、只传 step）再进入第6步。\n"
     "   · 第6步（generate_longvideo_assets）：用户确认第5步生图表后，把表逐条转成 assets 参数"
     "（label 用表里的素材名、kind 取 character / scene / prop、prompt 用该条的 prompt 原文、"
     "size 填 2K、ratio 按该条的画幅填；变体项另填 base_label（其主体的素材名），主体项不填），"
@@ -2413,8 +2475,11 @@ AGENT_SYSTEM_PROMPT = (
     "     若用户明确不需要音频（纯画面 / 默声），可跳过本步。\n"
     "     严禁用 generate_audio 处理长视频声线素材——那样生成的音频不会进入长视频素材清单、分镜也无法绑定角色。\n"
     "   · 第8步（submit_longvideo_job）：用户看完图、确认素材与声线无误后，调用 submit_longvideo_job，"
-    "把第4步用户确认的分镜表原文填进 script 参数（不是第2步的剧本原文；长视频工作台会在这张表的基础上二次提取优化分镜），"
     "连同已生成素材（每项带 url）+ 已生成声线（每项带 url，按 owner 绑定角色）+ 用户提供的素材（每项带 url）提交建草稿。"
+    "script 参数会自动填入第4步用 confirm_step(step=storyboard) 固化的分镜表原文——"
+    "你不需要、也不要凭记忆复述分镜表（对话变长后早期分镜表会被省略，复述必然走样）；"
+    "若第4步从未确认固化过，系统会明确报错而不是建一个空分镜表的半成品，此时请先回到第4步确认。"
+    "（长视频工作台会在这张表的基础上二次提取优化分镜，用的不是第2步的剧本原文。）"
     "同时必须填 name 参数给任务命名：剧本有名称（第1/2步的剧名 / 剧本标题）就原样使用剧本名称；"
     "没有剧本名称就用一句与剧本内容相关的简短概述（不超过 20 字）命名。"
     "严禁用时间、日期、「任务」「未命名」等占位名，也严禁用「任务 M/D HH:MM」这类默认名。\n"
@@ -2690,6 +2755,10 @@ def _img_sizes_for_model(model):
         tiers = list(caps.get("tiers") or [])
         return sorted(tiers, key=lambda x: _imgen.PIXEL_TIERS.get(x, 0)) if tiers else list(_IMG_TIERS_ALL)
     if prov == "ms":
+
+
+
+        caps = _imgen.caps_for(model, "ms")
         out = _imgen.reachable_tiers("ms", {model: caps})
         return [t for t in _IMG_TIERS_ALL if t in out] or ["1K"]
     if prov == "comfyui":
@@ -2703,8 +2772,8 @@ def _img_ratios_for_model(model):
     prov = _img_provider_now()
     if prov != "ms":
         return list(_IMG_RATIOS_ALL)
-    src = _IMG_PROV_SRC.get("ms")
-    caps = (src["limits"]() or {}).get(model) or {}
+
+    caps = _imgen.caps_for(model, "ms")
     ratios = list(caps.get("ratios") or [])
     return [r for r in _IMG_RATIOS_ALL if r in ratios] or list(_IMG_RATIOS_ALL)
 
@@ -2839,6 +2908,14 @@ def _agent_tools():
                 props["size"]["description"] = "分辨率，可选值随当前图像模型变化"
             if isinstance(props.get("ratio"), dict):
                 props["ratio"]["enum"] = ratios
+
+
+
+            if _img_provider_now() == "ms":
+                props["lora"] = {
+                    "type": "boolean",
+                    "description": "是否叠加魔搭设置页配置的 LoRA。默认且通常应为 false——除非用户本轮明确要求用 LoRA / 叠加 LoRA，否则一律不传或传 false，不要主动开启。"
+                }
         if fn.get("name") == "generate_video":
 
             _vmodel, _vlim = _agent_video_caps()
@@ -2928,6 +3005,15 @@ def _agent_tools():
         _maprops = ((_ma.get("function") or {}).get("parameters") or {}).get("properties") or {}
         if isinstance(_maprops.get("ratio"), dict):
             _maprops["ratio"]["enum"] = ratios
+
+
+
+
+        if _img_provider_now() == "ms":
+            _maprops["lora"] = {
+                "type": "boolean",
+                "description": "是否叠加魔搭设置页配置的 LoRA。默认且通常应为 false——除非用户本轮明确要求用 LoRA / 叠加 LoRA，否则一律不传或传 false，不要主动开启。"
+            }
         tools.append(_ma)
 
 
@@ -3102,6 +3188,12 @@ def _multi_angle_submit(args, session_id, local_tid=None):
         payload["model"] = model
     if args.get("ratio"):
         payload["ratio"] = args["ratio"]
+
+
+
+
+    if _img_provider_now() == "ms":
+        payload["lora"] = bool(args.get("lora"))
     body, code = _submit_image_task(payload)
     if code != 200:
         return {"kind": "image", "error": body.get("error") or "换机位提交失败", "code": code}, False
@@ -3134,6 +3226,26 @@ AGENT_TOOLS = [
                                              "第5步按规格拼生图提示词=story_ref_gen"}
                 },
                 "required": ["stage"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "confirm_step",
+            "description": "长视频八步里，用户明确说「可以 / 确认 / 没问题」后，立刻调用本工具把这一步刚确认的产物原文固化下来："
+                           "第1步大纲=outline、第2步剧本=script、第3步素材清单=assets、第4步分镜表=storyboard、第5步生图表=refgen。"
+                           "只需传 step，原文由后端自动从刚才那轮产物保存，严禁自己复述、改写或精简内容。"
+                           "固化后即使对话变长、早期内容被省略，回退修改和最后提交都以这份原文为准，不会丢失或走样。"
+                           "只在用户明确点头后调用，未确认不要调用；同一步重新确认会覆盖为最新版本。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "step": {"type": "string",
+                             "enum": ["outline", "script", "assets", "storyboard", "refgen"],
+                             "description": "被确认的步骤：第1步大纲=outline，第2步剧本=script，第3步素材清单=assets，第4步分镜表=storyboard，第5步生图表=refgen"}
+                },
+                "required": ["step"]
             }
         }
     },
@@ -3619,6 +3731,14 @@ def _lv_generate_assets(assets, on_progress=None, on_item=None, session_id=None,
         _user_payload = {k: v for k, v in _payload.items() if k != "extra_body"}
         if _refs:
             _user_payload["images"] = list(_refs)
+
+
+
+
+
+
+        if _prov == "ms":
+            _payload["lora"] = False
         _upstream = None
 
 
@@ -4268,6 +4388,12 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         _pim = _agent_pinned_model("image", list(_img_src["models"]() or []))
         if _pim:
             payload["model"] = _pim
+
+
+
+
+        if _img_provider_now() == "ms":
+            payload["lora"] = bool(args.get("lora"))
         body, code = _submit_image_task(payload)
         if code == 200:
             return {
@@ -4493,6 +4619,18 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
     if name == "submit_longvideo_job":
         script = args.get("script") or ""
 
+
+
+
+
+        _pinned = _runst.artifact_get(session_id, "storyboard")
+        if _pinned and str(_pinned.get("content") or "").strip():
+            script = _pinned["content"].strip()
+        elif not script.strip():
+            return {"kind": "error",
+                    "error": "缺少第4步已确认的分镜表：请先在分镜表那一步说「确认」让我固化，"
+                             "再提交长视频任务（不能提交空分镜表的半成品）。"}, False
+
         assets = list(args.get("assets") or [])
         for _ad in (args.get("audios") or []):
             _ad = dict(_ad)
@@ -4535,6 +4673,30 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         finally:
             con.close()
         return {"kind": "longvideo_assets", "job_id": job_id, "count": len(names)}, True
+
+    if name == "confirm_step":
+
+
+
+
+        step = str(args.get("step") or "").strip()
+        if step not in _runst.ARTIFACT_STEPS:
+            return {"kind": "artifact", "error": f"未知步骤：{step}"}, False
+        hist, _ = _runst.turn_history(session_id)
+        src = ""
+        for _h in reversed(hist):
+            if _h.get("role") == "assistant" and str(_h.get("content") or "").strip():
+                src = str(_h["content"]).strip()
+                break
+        if not src:
+            return {"kind": "artifact", "step": step,
+                    "error": "权威历史里还没有可固化的产物正文——本步尚未产出，无法确认。"}, False
+        ok = _runst.artifact_save(session_id, step, src, local_tid)
+        rec = _runst.artifact_get(session_id, step) or {}
+        item = {"kind": "artifact", "step": step, "saved": bool(ok),
+                "version": rec.get("version"), "chars": len(src),
+                "preview": src[:60]}
+        return item, bool(ok)
 
     if name == "read_screenplay_rules":
 
@@ -4637,7 +4799,27 @@ def _agent_history_asset_manifest(h):
     return out
 
 
-def _agent_history_messages(messages, hist):
+_ARTIFACT_STEP_LABEL = {
+    "outline": "第1步·故事大纲", "script": "第2步·分场剧本",
+    "assets": "第3步·素材清单", "storyboard": "第4步·分镜表",
+    "refgen": "第5步·生图表",
+}
+
+
+def _agent_artifact_context_text(session_id):
+    
+    arts = _runst.artifact_all(session_id)
+    if not arts:
+        return ""
+    lines = ["[已确认的创作产物 · 回退修改与最终提交一律以此原文为准，不受对话省略影响]"]
+    for step, rec in arts.items():
+        ver = rec.get("version") or 1
+        label = _ARTIFACT_STEP_LABEL.get(step, step)
+        lines.append("【%s（已确认 v%d）】\n%s" % (label, ver, rec["content"]))
+    return "\n\n".join(lines)
+
+
+def _agent_history_messages(messages, hist, session_id=None):
     
     picked, dropped = _agent_pick_history(hist)
     if dropped:
@@ -4653,6 +4835,12 @@ def _agent_history_messages(messages, hist):
         if i in _keep:
             _c = _c + _agent_history_asset_manifest(h)
         messages.append({"role": h["role"], "content": _c})
+
+
+    if session_id:
+        _art = _agent_artifact_context_text(session_id)
+        if _art:
+            messages.append({"role": "system", "content": _art})
     return dropped
 
 
@@ -5771,6 +5959,9 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                     state={"text": body, "think": think, "turn_trace": trace})
 
 
+        _agent_record_turn(session_id, run_id, messages, done_ev)
+
+
 
         _run_pub(run_id, done_ev)
     except Exception as e:
@@ -5929,11 +6120,13 @@ def api_agent_stream():
     manifest = _agent_asset_manifest(assets)
     if manifest:
         messages.append({"role": "system", "content": manifest})
-    _agent_history_messages(messages, data.get("history"))
+
+
+
+    _hist, _plan_armed, _hsrc = _agent_authoritative_history(session_id, data.get("history"))
+    print(f"[agent] 会话 {session_id} 上下文来源={_hsrc} 条数={len(_hist)} 闸门={_plan_armed}", flush=True)
+    _agent_history_messages(messages, _hist, session_id)
     messages.append({"role": "user", "content": _agent_user_message(text, assets)})
-
-
-    _plan_armed = _agent_plan_armed(data.get("history"))
 
     run_id = _runst.create(session_id)
     q = _run_sub(run_id)
@@ -6084,7 +6277,10 @@ def api_agent():
     manifest = _agent_asset_manifest(assets)
     if manifest:
         messages.append({"role": "system", "content": manifest})
-    _agent_history_messages(messages, data.get("history"))
+
+    _hist, _plan_armed, _hsrc = _agent_authoritative_history(session_id, data.get("history"))
+    print(f"[agent] 会话 {session_id} 上下文来源={_hsrc} 条数={len(_hist)} 闸门={_plan_armed}", flush=True)
+    _agent_history_messages(messages, _hist, session_id)
     messages.append({"role": "user", "content": _agent_user_message(text, assets)})
 
     trace = [_turn_ev("think", "running")]
@@ -6186,7 +6382,7 @@ def api_agent():
 
 
     if any(n in AGENT_CONFIRM_TOOLS for n, _a, _e in parsed) \
-            and not _agent_plan_armed(data.get("history")):
+            and not _plan_armed:
         _plan = _agent_plan_text(parsed)
 
         trace.append(_turn_ev("tools", "pending", label="等待确认", kind="tool",
@@ -6301,6 +6497,9 @@ def api_agent():
         first_err = next((i.get("error") for i in items if i.get("error")), "工具执行失败")
         summary = f"生成失败：{first_err}"
 
+
+    _agent_record_turn(session_id, "nostream_" + session_id + "_" + str(int(time.time())),
+                       messages, {"text": _second_text or content, "summary": summary})
     return jsonify({"ok": True, "kind": kind, "text": _second_text or content, "think": think,
                     "summary": summary, "items": items, "turn": trace,
                     "backend": _llm.route("assistant"),
