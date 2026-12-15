@@ -998,10 +998,42 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           <button class="agent-topic-btn" id="agentTopicBtn"><span>选题</span><span class="atp-ar seg-ar ic ic-chevron-down"></span></button>
           <button class="agent-topic-btn agent-modelpref-btn" id="agentModelPrefBtn" aria-expanded="false"><span id="agentModelPrefTx">模型：自动</span><span class="atp-ar seg-ar ic ic-chevron-down"></span></button>
           <span class="agent-up-tip" id="agentUpTip"></span>
+          <button class="agent-ctx-badge" id="agentCtxBadge" aria-label="上下文用量" aria-expanded="false">
+            <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">
+              <circle class="acb-track" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.4"></circle>
+              <circle class="acb-fill" id="agentCtxArc" cx="9" cy="9" r="6.5" fill="none" stroke-width="2.4" stroke-linecap="round" transform="rotate(-90 9 9)"></circle>
+            </svg>
+          </button>
           <button class="agent-send" id="agentSend" aria-label="发送"><span class="ic ic-arrow-up"></span></button>
         </div>
         <input type="file" id="agentFile" accept="image/*,audio/*,video/*" multiple style="display:none">
       </div>
+    </div>
+  </div>
+</div>
+
+
+<div class="agent-ctx-tip" id="agentCtxTip" aria-hidden="true"></div>
+<div class="agent-ctx-pop" id="agentCtxPop">
+  <div class="acp-hd"><span class="acp-title">上下文用量</span>
+    <button class="acp-close" id="agentCtxClose" aria-label="关闭"><span class="ic ic-close"></span></button>
+  </div>
+  
+  <div class="acp-bars">
+    <div class="acp-bar-hd"><span class="acp-bar-lb">窗口</span><span class="acp-bar-pct" id="agentCtxWinPct">—</span></div>
+    <div class="acp-stack" id="agentCtxStackWin"></div>
+  </div>
+  <div class="acp-table" id="agentCtxTable"></div>
+  <div class="acp-tune">
+    <div class="acp-tune-row">
+      <div class="acp-tune-hd"><span class="acp-tune-lb">窗口上限</span><span class="acp-tune-val" id="agentCtxWinVal">300K</span></div>
+      <input type="range" class="acp-range" id="agentCtxWinRange" min="0" max="2" step="1" value="0" aria-label="窗口上限档位">
+      <div class="acp-tune-ticks"><span>300K</span><span>600K</span><span>1M</span></div>
+    </div>
+    <div class="acp-tune-row">
+      <div class="acp-tune-hd"><span class="acp-tune-lb">输出上限</span><span class="acp-tune-val" id="agentCtxOutVal">60K</span></div>
+      <input type="range" class="acp-range" id="agentCtxOutRange" min="0" max="2" step="1" value="0" aria-label="输出上限档位">
+      <div class="acp-tune-ticks"><span>60K</span><span>90K</span><span>128K</span></div>
     </div>
   </div>
 </div>

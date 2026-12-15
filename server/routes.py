@@ -27,6 +27,7 @@ import server.ms_provider as _msprov
 import server.llm as _llm
 import server.agent_runs as _runst
 import server.imgen as _imgen
+from core import token_count as _tokcnt
 from core import media_gc as _mgc
 from core import thumbs as _thumbs
 
@@ -1683,8 +1684,14 @@ def _screenplay_rules_text(stage):
     return _SCREENPLAY_RULE_HEADER + _load_screenplay_rules(stage)
 
 
+def _reject_tool_only(content, stripped, where):
+    
+    if stripped and not (content or "").strip():
+        raise RuntimeError("%s收尾轮只输出了工具调用、没有正文（协议方言未归一）——本跳判为跑偏" % where)
+
+
 def _screenplay_second_pass(messages, call, stage, on_progress=None,
-                            on_reasoning=None, on_delta=None):
+                            on_reasoning=None, on_delta=None, usage_sink=None):
     
     msgs = list(messages)
     call_id = call.get("id") or "call_screenplay"
@@ -1708,7 +1715,9 @@ def _screenplay_second_pass(messages, call, stage, on_progress=None,
         if err:
             raise RuntimeError(err)
         msg = (body.get("choices") or [{}])[0].get("message") or {}
-        content = (msg.get("content") or "").strip()
+        raw_content = (msg.get("content") or "").strip()
+        content, stripped = _llm.strip_tool_marks(raw_content)
+        _reject_tool_only(content, stripped, "剧本")
         think = (msg.get("reasoning_content") or "").strip()
         if not think:
             think, content = _agent_split_think(content)
@@ -1724,50 +1733,14 @@ def _screenplay_second_pass(messages, call, stage, on_progress=None,
         except Exception:
             _emsg = r.content.decode("utf-8", errors="replace")[:300]
         raise RuntimeError("LLM 拒绝请求（%s）：%s" % (r.status_code, _emsg))
-    acc = ""
-    think_acc = ""
 
 
-    for raw in r.iter_lines(decode_unicode=False):
-        if not raw:
-            continue
-        line = raw.decode("utf-8", errors="replace").strip()
-        if not line.startswith("data:"):
-            continue
-        chunk = line[5:].strip()
-        if chunk == "[DONE]":
-            break
-        try:
-            obj = json.loads(chunk)
-        except Exception:
-            continue
-        delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
-        rc = delta.get("reasoning_content")
-        if rc:
-            if think_acc and rc.startswith(think_acc) and len(rc) > len(think_acc):
-                inc = rc[len(think_acc):]
-            elif think_acc and rc == think_acc and len(think_acc) >= 64:
-                inc = ""
-            else:
-                inc = rc
-            if inc:
-                think_acc += inc
-                on_reasoning(inc)
-        c = delta.get("content")
-        if c:
-            if acc and c.startswith(acc) and len(c) > len(acc):
-                inc = c[len(acc):]
-            elif acc and c == acc and len(acc) >= 64:
-                inc = ""
-            else:
-                inc = c
-            if inc:
-                acc += inc
-                on_delta(inc)
-    content = acc.strip()
-    think = think_acc.strip()
+    content, think, _calls, stripped = _llm.iter_chat_stream(
+        r, on_reasoning=on_reasoning, on_delta=on_delta)
+    _reject_tool_only(content, stripped, "剧本")
     if not think:
         think, content = _agent_split_think(content)
+    _agent_usage_hop(usage_sink, r, content, think, _calls)
     return content, think
 
 
@@ -1814,7 +1787,7 @@ def _agent_tool_result_brief(item):
 
 
 def _agent_tool_second_pass(messages, calls, items, first_content="",
-                            on_reasoning=None, on_delta=None):
+                            on_reasoning=None, on_delta=None, usage_sink=None):
     
     msgs = list(messages)
     tc = [{"id": c.get("id") or ("call_%d" % i), "type": "function",
@@ -1835,7 +1808,9 @@ def _agent_tool_second_pass(messages, calls, items, first_content="",
         if err:
             raise RuntimeError(err)
         msg = (body.get("choices") or [{}])[0].get("message") or {}
-        content = (msg.get("content") or "").strip()
+        raw_content = (msg.get("content") or "").strip()
+        content, stripped = _llm.strip_tool_marks(raw_content)
+        _reject_tool_only(content, stripped, "工具")
         think = (msg.get("reasoning_content") or "").strip()
         if not think:
             think, content = _agent_split_think(content)
@@ -1850,51 +1825,13 @@ def _agent_tool_second_pass(messages, calls, items, first_content="",
         except Exception:
             _emsg = r.content.decode("utf-8", errors="replace")[:300]
         raise RuntimeError("LLM 拒绝请求（%s）：%s" % (r.status_code, _emsg))
-    acc = ""
-    think_acc = ""
-    _on_r = on_reasoning or (lambda inc: None)
-    _on_d = on_delta or (lambda inc: None)
 
-    for raw in r.iter_lines(decode_unicode=False):
-        if not raw:
-            continue
-        line = raw.decode("utf-8", errors="replace").strip()
-        if not line.startswith("data:"):
-            continue
-        chunk = line[5:].strip()
-        if chunk == "[DONE]":
-            break
-        try:
-            obj = json.loads(chunk)
-        except Exception:
-            continue
-        delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
-        rc = delta.get("reasoning_content")
-        if rc:
-            if think_acc and rc.startswith(think_acc) and len(rc) > len(think_acc):
-                inc = rc[len(think_acc):]
-            elif think_acc and rc == think_acc and len(think_acc) >= 64:
-                inc = ""
-            else:
-                inc = rc
-            if inc:
-                think_acc += inc
-                _on_r(inc)
-        c = delta.get("content")
-        if c:
-            if acc and c.startswith(acc) and len(c) > len(acc):
-                inc = c[len(acc):]
-            elif acc and c == acc and len(acc) >= 64:
-                inc = ""
-            else:
-                inc = c
-            if inc:
-                acc += inc
-                _on_d(inc)
-    content = acc.strip()
-    think = think_acc.strip()
+    content, think, _calls, stripped = _llm.iter_chat_stream(
+        r, on_reasoning=on_reasoning, on_delta=on_delta)
+    _reject_tool_only(content, stripped, "工具")
     if not think:
         think, content = _agent_split_think(content)
+    _agent_usage_hop(usage_sink, r, content, think, _calls)
     return content, think
 
 
@@ -1994,7 +1931,8 @@ def _agent_ledger_text(ledger, round_no):
     return "\n".join(lines)
 
 
-def _agent_hop_stream(msgs, on_reasoning=None, on_delta=None, on_tool=None, tools="default"):
+def _agent_hop_stream(msgs, on_reasoning=None, on_delta=None, on_tool=None, tools="default",
+                      usage_sink=None):
     
     _r = _llm.chat("assistant", msgs,
                    tools=(_agent_tools() if tools == "default" else tools),
@@ -2010,71 +1948,14 @@ def _agent_hop_stream(msgs, on_reasoning=None, on_delta=None, on_tool=None, tool
         except Exception:
             _msg = _r.content.decode("utf-8", errors="replace")[:300]
         raise RuntimeError("LLM 拒绝请求（%s）：%s" % (_r.status_code, _msg))
-    _on_r = on_reasoning or (lambda inc: None)
-    _on_d = on_delta or (lambda inc: None)
-    acc = think_acc = ""
-    tc_buf = {}
-    announced = False
 
 
-    for raw in _r.iter_lines(decode_unicode=False):
-        if not raw:
-            continue
-        line = raw.decode("utf-8", errors="replace").strip()
-        if not line.startswith("data:"):
-            continue
-        chunk = line[5:].strip()
-        if chunk == "[DONE]":
-            break
-        try:
-            obj = json.loads(chunk)
-        except Exception:
-            continue
-        delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
-        rc = delta.get("reasoning_content")
-        if rc:
-            if think_acc and rc.startswith(think_acc) and len(rc) > len(think_acc):
-                inc = rc[len(think_acc):]
-            elif think_acc and rc == think_acc and len(think_acc) >= 64:
-                inc = ""
-            else:
-                inc = rc
-            if inc:
-                think_acc += inc
-                _on_r(inc)
-        c = delta.get("content")
-        if c:
-            if acc and c.startswith(acc) and len(c) > len(acc):
-                inc = c[len(acc):]
-            elif acc and c == acc and len(acc) >= 64:
-                inc = ""
-            else:
-                inc = c
-            if inc:
-                acc += inc
-                _on_d(inc)
-        for tc in (delta.get("tool_calls") or []):
-            idx = tc.get("index", 0)
-            b = tc_buf.setdefault(idx, {"id": "", "name": "", "args": ""})
-            if tc.get("id"):
-                b["id"] = tc["id"]
-            fn = tc.get("function") or {}
-            if fn.get("name"):
-                b["name"] = fn["name"]
-                if not announced:
-                    announced = True
-                    if on_tool:
-                        on_tool(fn["name"])
-            if fn.get("arguments"):
-                b["args"] += fn["arguments"]
-    content = acc.strip()
-    think = think_acc.strip()
+
+    content, think, calls, _stripped = _llm.iter_chat_stream(
+        _r, on_reasoning=on_reasoning, on_delta=on_delta, on_tool=on_tool)
     if not think:
         think, content = _agent_split_think(content)
-    calls = [{"id": tc_buf[i].get("id") or ("call_%d" % i),
-              "name": tc_buf[i].get("name") or "",
-              "arguments": tc_buf[i].get("args") or "{}"}
-             for i in sorted(tc_buf.keys())]
+    _agent_usage_hop(usage_sink, _r, content, think, calls)
     return content, think, calls
 
 
@@ -2286,22 +2167,90 @@ def _agent_record_turn(session_id, run_id, messages, done_ev):
 
 def _agent_authoritative_history(session_id, fallback):
     
+    def _text(msg):
+        
+        if not isinstance(msg, dict):
+            return ""
+        c = msg.get("content")
+        if isinstance(c, str):
+            return c
+        if isinstance(c, list):
+            return "".join(str(p.get("text") or "") for p in c
+                           if isinstance(p, dict) and p.get("type") == "text")
+        return ""
+
     fb = fallback if isinstance(fallback, list) else []
-    if _runst.has_turns(session_id):
-        hist, _ = _runst.turn_history(session_id)
-        backend_texts = {h["content"] for h in hist}
+    if not _runst.has_turns(session_id):
+        return list(fb), _agent_plan_armed(fb), "fallback"
+
+    backend, _ = _runst.turn_history(session_id)
+
+    turns = []
+    i = 0
+    while i < len(backend):
+        if backend[i].get("role") == "user":
+            u = _text(backend[i])
+            a = ""
+            if i + 1 < len(backend) and backend[i + 1].get("role") == "assistant":
+                a = _text(backend[i + 1])
+                i += 2
+            else:
+                i += 1
+            if u or a:
+                turns.append([u, a])
+        else:
+            i += 1
+
+    front_users = {_text(h) for h in fb
+                   if isinstance(h, dict) and h.get("role") == "user"}
+    merged, seen, used = [], set(), set()
+
+    def _put(role, content, text=None):
+        t = _text({"content": content}) if text is None else text
+        key = (role, t)
+        if key in seen:
+            return
+        seen.add(key)
+        merged.append({"role": role, "content": content})
 
 
-        for h in fb:
-            if not isinstance(h, dict) or h.get("role") != "assistant":
-                continue
-            c = h.get("content")
-            if isinstance(c, str) and c.startswith("[系统记录]") and c not in backend_texts:
-                hist.append({"role": "assistant", "content": c})
-                backend_texts.add(c)
+    for idx, (u, a) in enumerate(turns):
+        if u and u not in front_users:
+            _put("user", u)
+            if a:
+                _put("assistant", a)
+            used.add(idx)
 
-        return hist, _runst.turn_plan_flags(session_id), "backend"
-    return fb, _agent_plan_armed(fb), "fallback"
+
+    j = 0
+    while j < len(fb):
+        h = fb[j]
+        if not isinstance(h, dict):
+            j += 1
+            continue
+        role = h.get("role")
+        if role == "user":
+            ut = _text(h)
+            _put("user", h.get("content"), ut)
+            hit = next((idx for idx, (u, _a) in enumerate(turns)
+                        if idx not in used and u and u == ut), None)
+            nxt = fb[j + 1] if j + 1 < len(fb) else None
+            if isinstance(nxt, dict) and nxt.get("role") == "assistant":
+                if hit is not None:
+                    a0 = turns[hit][1]
+                    used.add(hit)
+                    _put("assistant", a0 if a0 else nxt.get("content"))
+                else:
+                    _put("assistant", nxt.get("content"))
+                j += 2
+            else:
+                j += 1
+            continue
+
+        _put(role, h.get("content"))
+        j += 1
+
+    return merged, _runst.turn_plan_flags(session_id), "merged"
 
 
 _AGENT_PLAN_LABEL = {
@@ -4285,6 +4234,44 @@ def _agent_tool_events(name, args, session_id, holder, on_item=None, local_tid=N
         return
 
 
+def _agent_confirm_source(session_id):
+    
+
+    try:
+        hist, _ = _runst.turn_history(session_id)
+    except Exception:
+        hist = []
+    hist = hist or []
+    last_u = next((i for i in range(len(hist) - 1, -1, -1)
+                   if isinstance(hist[i], dict) and hist[i].get("role") == "user"), -1)
+    for h in reversed(hist[:last_u] if last_u >= 0 else []):
+        if not isinstance(h, dict) or h.get("role") != "assistant":
+            continue
+        c = str(h.get("content") or "").strip()
+        if c and not c.startswith("[系统记录]"):
+            return c, "backend"
+
+
+    try:
+        sessions = _load_agent_sessions().get("sessions") or []
+    except Exception:
+        sessions = []
+    sess = next((s for s in sessions if isinstance(s, dict) and s.get("id") == session_id), None)
+    msgs = (sess.get("messages") or []) if sess else []
+
+    last_u = -1
+    for i, m in enumerate(msgs):
+        if isinstance(m, dict) and m.get("type") == "user":
+            last_u = i
+    for m in reversed(msgs[:last_u] if last_u >= 0 else []):
+        if not isinstance(m, dict) or m.get("type") != "bot" or m.get("error"):
+            continue
+        c = str(m.get("text") or "").strip()
+        if c and not c.startswith("[系统记录]"):
+            return c, "session"
+    return "", ""
+
+
 def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_delta=None,
                     local_tid=None, on_start=None, on_inflight=None):
     
@@ -4682,20 +4669,15 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         step = str(args.get("step") or "").strip()
         if step not in _runst.ARTIFACT_STEPS:
             return {"kind": "artifact", "error": f"未知步骤：{step}"}, False
-        hist, _ = _runst.turn_history(session_id)
-        src = ""
-        for _h in reversed(hist):
-            if _h.get("role") == "assistant" and str(_h.get("content") or "").strip():
-                src = str(_h["content"]).strip()
-                break
+        src, src_from = _agent_confirm_source(session_id)
         if not src:
             return {"kind": "artifact", "step": step,
-                    "error": "权威历史里还没有可固化的产物正文——本步尚未产出，无法确认。"}, False
+                    "error": "权威历史与会话历史里都还没有可固化的产物正文——本步尚未产出，无法确认。"}, False
         ok = _runst.artifact_save(session_id, step, src, local_tid)
         rec = _runst.artifact_get(session_id, step) or {}
         item = {"kind": "artifact", "step": step, "saved": bool(ok),
                 "version": rec.get("version"), "chars": len(src),
-                "preview": src[:60]}
+                "source": src_from, "preview": src[:60]}
         return item, bool(ok)
 
     if name == "read_screenplay_rules":
@@ -4729,24 +4711,90 @@ def _agent_split_think(raw):
 
 
 
+AGENT_HISTORY_RESERVE = 8192
 
 
 
-AGENT_HISTORY_TOKEN_BUDGET = 30000
-AGENT_HISTORY_MAX_ENTRIES = 200
+AGENT_SUMMARY_TOKEN_BUDGET = 2048
+AGENT_SUMMARY_KEEP_CHARS = 160
+AGENT_SUMMARY_MARK = "[历史摘要"
 
 
 
 
-AGENT_HISTORY_HARD_CAP = 150000
+AGENT_VISION_TOKENS_PER_IMAGE = 1024
+AGENT_VISION_BUDGET_RATIO = 0.02
+AGENT_VISION_BUDGET_CAP = 16384
+AGENT_VISION_MAX_IMAGES = 12
+AGENT_VISION_OVER_MARK = "张图超出视觉预算"
+
+
+
+
+AGENT_CTX_WINDOW_TIERS = (300 * 1024, 600 * 1024, 1024 * 1024)
+AGENT_CTX_OUTPUT_TIERS = (60 * 1024, 90 * 1024, 128 * 1024)
+
+
+
+_AGENT_TOOLS_TOK_CACHE = None
+
+
+def _agent_ctx_override(data):
+    
+    data = data or {}
+    try:
+        w = int(data.get("ctxWindow")) if data.get("ctxWindow") is not None else None
+    except (TypeError, ValueError):
+        w = None
+    try:
+        o = int(data.get("ctxMaxOutput")) if data.get("ctxMaxOutput") is not None else None
+    except (TypeError, ValueError):
+        o = None
+    return (w if w in AGENT_CTX_WINDOW_TIERS else None,
+            o if o in AGENT_CTX_OUTPUT_TIERS else None)
+
+
+def _agent_tools_tokens():
+    
+    global _AGENT_TOOLS_TOK_CACHE
+    try:
+        _sig = (_img_provider_now(), _tts_provider_now(), _agent_video_caps()[0])
+    except Exception:
+        _sig = None
+    _hit = _AGENT_TOOLS_TOK_CACHE
+    if _sig is not None and _hit and _hit[0] == _sig:
+        return _hit[1]
+    try:
+        _n = _tokcnt.count_tokens(json.dumps(_agent_tools(), ensure_ascii=False))
+    except Exception:
+        _n = 0
+    if _sig is not None:
+        _AGENT_TOOLS_TOK_CACHE = (_sig, _n)
+    return _n
+
+
+def _agent_history_budget(win=None, out=None):
+    
+    try:
+        win = win if win is not None else _llm.ctx_limit("assistant")
+        out = out if out is not None else _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+    except Exception:
+        return None
+    if not win:
+        return None
+    return max(1, int(win) - int(out or 0) - AGENT_HISTORY_RESERVE - _agent_tools_tokens())
 
 
 def _agent_est_tokens(content):
     
-    return len(str(content or ""))
+    if content is None:
+        return 0
+    if isinstance(content, str):
+        return _tokcnt.count_tokens(content)
+    return _tokcnt.count_tokens(str(content))
 
 
-def _agent_pick_history(hist):
+def _agent_pick_history(hist, win=None, out=None):
     
     if not isinstance(hist, list):
         return [], 0
@@ -4754,18 +4802,41 @@ def _agent_pick_history(hist):
              if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content")]
     if not valid:
         return [], 0
-    pool = valid[-AGENT_HISTORY_MAX_ENTRIES:]
+    budget = _agent_history_budget(win, out)
     kept, used = [], 0
-    for h in reversed(pool):
+    for h in reversed(valid):
         t = _agent_est_tokens(h.get("content"))
-        if t > AGENT_HISTORY_HARD_CAP:
-            continue
-        if kept and used + t > AGENT_HISTORY_TOKEN_BUDGET:
+        if budget is not None and kept and used + t > budget:
             break
         kept.append(h)
         used += t
     kept.reverse()
     return kept, len(valid) - len(kept)
+
+
+def _agent_summarize_history(hist, kept, budget=None):
+    
+    valid = [h for h in (hist or [])
+             if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content")]
+    n_kept = len(kept or [])
+    dropped = valid[:max(0, len(valid) - n_kept)]
+    if not dropped:
+        return ""
+    budget = budget if budget is not None else AGENT_SUMMARY_TOKEN_BUDGET
+    lines, used = [], 0
+    for h in reversed(dropped):
+        role = "用户" if h.get("role") == "user" else "助手"
+        txt = str(h.get("content") or "").strip().replace("\n", " ")
+        txt = txt[:AGENT_SUMMARY_KEEP_CHARS]
+        line = "- %s：%s" % (role, txt)
+        t = _tokcnt.count_tokens(line)
+        if lines and used + t > budget:
+            break
+        lines.append(line)
+        used += t
+    lines.reverse()
+    head = "%s · 较早的 %d 条对话已压缩为要点，原文不再逐条发送]" % (AGENT_SUMMARY_MARK, len(dropped))
+    return head + "\n" + "\n".join(lines)
 
 
 
@@ -4819,12 +4890,271 @@ def _agent_artifact_context_text(session_id):
     return "\n\n".join(lines)
 
 
-def _agent_history_messages(messages, hist, session_id=None):
+def _agent_ctx_usage(messages, session_id=None, win=None, out=None, tools=None):
     
-    picked, dropped = _agent_pick_history(hist)
+    def _kind(m):
+        role = m.get("role")
+        c = m.get("content")
+        if role in ("user", "assistant"):
+            return "history"
+        if role != "system":
+            return role
+        t = c if isinstance(c, str) else ""
+        if t.startswith("【本轮生效的生成能力】"):
+            return "caps"
+        if t.startswith("【用户本轮附带的素材】"):
+            return "assets"
+        if t.startswith("[已确认的创作产物"):
+            return "pinned"
+        if t.startswith(AGENT_SUMMARY_MARK) or t.startswith("[已省略较早的"):
+            return "history"
+        return "system"
+
+    order = [("system", "系统设定"), ("caps", "能力清单"), ("tools", "工具定义"),
+             ("assets", "素材清单"), ("history", "对话历史"), ("pinned", "钉住产物"),
+             ("input", "本轮输入")]
+    acc = {k: 0 for k, _ in order}
+    n = len(messages)
+    dropped = 0
+    summary_tokens = 0
+    for i, m in enumerate(messages):
+        if not isinstance(m, dict):
+            continue
+        k = _kind(m)
+        if i == n - 1 and m.get("role") == "user":
+            k = "input"
+        c = m.get("content")
+        if isinstance(c, str):
+            chars = _tokcnt.count_tokens(c)
+        elif isinstance(c, list):
+
+            chars = sum(_tokcnt.count_tokens(str(p.get("text") or "")) for p in c
+                        if isinstance(p, dict) and p.get("type") == "text")
+            for p in c:
+                if isinstance(p, dict) and p.get("type") == "image_url":
+                    acc["assets"] += AGENT_VISION_TOKENS_PER_IMAGE
+        else:
+            chars = 0
+        if k in acc:
+            acc[k] += chars
+
+        if k == "history" and isinstance(c, str) and (
+                c.startswith(AGENT_SUMMARY_MARK) or c.startswith("[已省略较早的")):
+            import re as _re
+            _m = _re.search(r"较早的\s*(\d+)\s*条", c)
+            dropped = int(_m.group(1)) if _m else 0
+            summary_tokens += chars
+
+
+    if tools:
+        try:
+            acc["tools"] += _tokcnt.count_tokens(json.dumps(tools, ensure_ascii=False))
+        except Exception:
+            pass
+    parts = [{"key": k, "label": lb, "chars": acc[k]} for k, lb in order if acc[k] > 0]
+    total = sum(p["chars"] for p in parts)
+
+    if win is not None:
+        window = int(win)
+    else:
+        try:
+            _w = _llm.ctx_limit("assistant")
+            window = int(_w) if _w else None
+        except Exception:
+            window = None
+    if out is not None:
+        max_output = int(out)
+    else:
+        try:
+            _m = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+            max_output = int(_m) if _m else None
+        except Exception:
+            max_output = None
+
+    vision_images, vision_dropped = 0, 0
+    if messages:
+        _last = messages[-1]
+        if isinstance(_last, dict) and isinstance(_last.get("content"), list):
+            for _p in _last["content"]:
+                if isinstance(_p, dict) and _p.get("type") == "image_url":
+                    vision_images += 1
+                if isinstance(_p, dict) and _p.get("type") == "text":
+                    import re as _re
+                    _vm = _re.search(r"(\d+)\s*" + AGENT_VISION_OVER_MARK, str(_p.get("text") or ""))
+                    if _vm:
+                        vision_dropped = int(_vm.group(1))
+    return {"window": window, "maxOutput": max_output, "parts": parts,
+            "total": total, "dropped": dropped, "unit": "token",
+            "compressed": bool(dropped), "compressedCount": dropped,
+            "summaryTokens": summary_tokens,
+            "visionImages": vision_images, "visionDropped": vision_dropped}
+
+
+
+
+
+
+
+
+_AGENT_RUN_USAGE = {}
+_AGENT_RUN_USAGE_LOCK = _threading.Lock()
+
+
+
+_AGENT_RUN_FINAL = {}
+_AGENT_RUN_FINAL_LOCK = _threading.Lock()
+
+
+_AGENT_RUN_CTXUSAGE = {}
+_AGENT_RUN_CTXUSAGE_LOCK = _threading.Lock()
+
+
+def _agent_usage_ctx_set(run_id, ctx_usage):
+    with _AGENT_RUN_CTXUSAGE_LOCK:
+        _AGENT_RUN_CTXUSAGE[run_id] = ctx_usage
+
+
+def _agent_usage_ctx_take(run_id):
+    with _AGENT_RUN_CTXUSAGE_LOCK:
+        return _AGENT_RUN_CTXUSAGE.pop(run_id, None)
+
+
+def _agent_usage_acc_new():
+    
+    return {"per_hop": []}
+
+
+def _agent_usage_acc_set(run_id, acc):
+    with _AGENT_RUN_USAGE_LOCK:
+        _AGENT_RUN_USAGE[run_id] = acc
+
+
+def _agent_usage_acc_pop(run_id):
+    with _AGENT_RUN_USAGE_LOCK:
+        return _AGENT_RUN_USAGE.pop(run_id, None)
+
+
+def _agent_usage_hop(acc, response, content="", think="", calls=None):
+    
+    if not isinstance(acc, dict):
+        return
+    norm = getattr(response, "_agent_usage_norm", None)
+    if not isinstance(norm, dict):
+        norm = _llm.normalize_usage(getattr(response, "_agent_usage", None))
+    up_in = int(norm.get("input") or 0)
+    up_out = int(norm.get("output") or 0)
+
+    loc = _tokcnt.count_tokens(str(content or "")) + _tokcnt.count_tokens(str(think or ""))
+    for c in (calls or []):
+        if isinstance(c, dict):
+            loc += _tokcnt.count_tokens(str(c.get("name") or "") + str(c.get("arguments") or ""))
+    acc.setdefault("per_hop", []).append({
+        "up_in": up_in, "up_out": up_out, "local_out": loc,
+        "cache_read": int(norm.get("cache_read") or 0),
+        "cache_write": int(norm.get("cache_write") or 0),
+    })
+
+
+def _agent_usage_final(acc, input_tokens):
+    
+    hops = (acc or {}).get("per_hop") or []
+    out = 0
+    hop_in = 0
+    cache_read = 0
+    cache_write = 0
+    in_srcs = set()
+    srcs = set()
+    for h in hops:
+        ui = int(h.get("up_in") or 0)
+        if ui:
+            hop_in += ui
+            in_srcs.add("upstream")
+        uo = int(h.get("up_out") or 0)
+        if uo:
+            out += uo
+            srcs.add("upstream")
+        else:
+            out += int(h.get("local_out") or 0)
+            srcs.add("local_estimate")
+        cache_read += int(h.get("cache_read") or 0)
+        cache_write += int(h.get("cache_write") or 0)
+    if not hops:
+        srcs.add("local_estimate")
+    source = ("upstream" if srcs == {"upstream"}
+              else "local_estimate" if srcs <= {"local_estimate"} else "mixed")
+
+    if hop_in > 0:
+        inp = hop_in
+        in_source = "upstream" if in_srcs == {"upstream"} else "mixed"
+    else:
+        inp = int(input_tokens or 0)
+        in_source = "local_estimate"
+
+    cache_read = min(cache_read, inp) if inp > 0 else 0
+    fresh = max(0, inp - cache_read)
+    return {"inputTokens": inp, "outputTokens": out, "totalTokens": inp + out,
+            "usageSource": source, "inputSource": in_source, "hops": len(hops),
+            "cacheReadTokens": cache_read, "cacheWriteTokens": cache_write,
+            "freshInputTokens": fresh,
+            "cacheHitRate": (round(cache_read * 100.0 / inp, 1) if inp > 0 else 0.0)}
+
+
+def _agent_usage_final_ev(run_id, ctx_usage):
+    
+
+
+
+    with _AGENT_RUN_FINAL_LOCK:
+        cached = _AGENT_RUN_FINAL.get(run_id)
+        if isinstance(cached, dict):
+            return cached
+        if not isinstance(ctx_usage, dict):
+            ctx_usage = _agent_usage_ctx_take(run_id)
+        if not isinstance(ctx_usage, dict):
+            return None
+        acc = _agent_usage_acc_pop(run_id)
+        fin = _agent_usage_final(acc, ctx_usage.get("total", 0))
+        fev = {"type": "ctx_usage_final", "phase": "final", "final": True,
+               "runId": run_id,
+               "inputTokens": fin["inputTokens"], "outputTokens": fin["outputTokens"],
+               "totalTokens": fin["totalTokens"], "total": fin["totalTokens"],
+
+               "cacheReadTokens": fin["cacheReadTokens"],
+               "cacheWriteTokens": fin["cacheWriteTokens"],
+               "freshInputTokens": fin["freshInputTokens"],
+               "cacheHitRate": fin["cacheHitRate"],
+               "window": ctx_usage.get("window"), "maxOutput": ctx_usage.get("maxOutput"),
+               "unit": "token", "usageSource": fin["usageSource"],
+               "inputSource": fin["inputSource"], "hops": fin["hops"],
+               "dropped": ctx_usage.get("dropped", 0),
+               "compressed": False,
+               "parts": ctx_usage.get("parts", [])}
+        _AGENT_RUN_FINAL[run_id] = fev
+        return fev
+
+
+def _agent_usage_persist_final(run_id, ctx_usage):
+    
+    fev = _agent_usage_final_ev(run_id, ctx_usage)
+    if not isinstance(fev, dict):
+        return
+    try:
+        row = _runst.get(run_id)
+        if not row:
+            return
+        result = dict(row.get("result") or {})
+        result["ctxUsageFinal"] = fev
+        _runst.mark(run_id, result=result)
+    except Exception as e:
+        print(f"[agent] 结束帧落库失败（不影响回合）：{e}", flush=True)
+
+
+def _agent_history_messages(messages, hist, session_id=None, win=None, out=None):
+    
+    picked, dropped = _agent_pick_history(hist, win, out)
     if dropped:
         messages.append({"role": "system",
-                         "content": "[已省略较早的 %d 条对话]" % dropped})
+                         "content": _agent_summarize_history(hist, picked)})
 
 
     _with = [i for i, h in enumerate(picked)
@@ -4846,7 +5176,16 @@ def _agent_history_messages(messages, hist, session_id=None):
 
 
 
-AGENT_MAX_VISION_IMAGES = 4
+
+def _agent_vision_limit(win=None):
+    
+    try:
+        _w = int(win) if win else int(_llm.ctx_limit("assistant") or 0)
+    except Exception:
+        _w = 0
+    budget = min(int(_w * AGENT_VISION_BUDGET_RATIO), AGENT_VISION_BUDGET_CAP) if _w else AGENT_VISION_BUDGET_CAP
+    n = int(budget // AGENT_VISION_TOKENS_PER_IMAGE)
+    return max(1, min(n, AGENT_VISION_MAX_IMAGES))
 
 
 def _agent_normalize_assets(assets):
@@ -5006,14 +5345,19 @@ def _agent_ref_audios_payload(items, max_refs=0):
     return paths, urls, ""
 
 
-def _agent_user_message(text, assets):
+def _agent_user_message(text, assets, win=None):
     
     imgs = [a["url"] for a in assets if a["kind"] == "image"]
-    imgs = imgs[:AGENT_MAX_VISION_IMAGES]
-    if not imgs:
+    limit = _agent_vision_limit(win)
+    kept, over = imgs[:limit], len(imgs) - limit
+    if not kept:
         return text
-    parts = [{"type": "text", "text": text}]
-    for u in imgs:
+    _txt = text
+    if over > 0:
+        _txt += "\n[说明：本轮有 %d %s，仍未喂给视觉、但已列在素材清单，可用其 URL 作工具参考图]" % (
+            over, AGENT_VISION_OVER_MARK)
+    parts = [{"type": "text", "text": _txt}]
+    for u in kept:
         parts.append({"type": "image_url", "image_url": {"url": _to_b64_if_local(u)}})
     return parts
 
@@ -5273,10 +5617,17 @@ def _run_snapshot_events(row):
                     "label": _lbl,
                     "text": "正在生成素材 %d/%d" % (prog.get("done"), total)
                             + ((" · " + _lbl) if _lbl else "")})
+
+
+
+    _result = row.get("result") or {}
+    _cuf = _result.get("ctxUsageFinal")
+    if isinstance(_cuf, dict):
+        evs.append({**_cuf, "replayed": True})
     if status == "done":
 
 
-        evs.append({"type": "done", "replayed": True, **(row.get("result") or {})})
+        evs.append({"type": "done", "replayed": True, **_result})
     elif status == "error":
         evs.append({"type": "error", "error": row.get("error") or "任务失败"})
     elif status == "interrupted":
@@ -5285,7 +5636,7 @@ def _run_snapshot_events(row):
 
 
 
-        _cn = row.get("result") or {}
+        _cn = _result
         evs.append({"type": "canceled", "run_id": row.get("id"),
                     "text": "已按你的要求停止：后续不再提交、不再轮询上游"})
         if _cn:
@@ -5586,6 +5937,9 @@ def _run_tool_phase(run_id, name, args, session_id, trace=None, round_no=1,
 def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
     
     trace = []
+
+    _usage_acc = _agent_usage_acc_new()
+    _agent_usage_acc_set(run_id, _usage_acc)
     try:
         _runst.mark(run_id, status="streaming")
 
@@ -5671,7 +6025,8 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
 
         try:
             body, think, _calls1 = _agent_hop_stream(messages, _hop1_reason,
-                                                     _hop1_delta, _hop1_tool)
+                                                     _hop1_delta, _hop1_tool,
+                                                     usage_sink=_usage_acc)
         except RuntimeError as e:
             _raw = str(e)
             _code = _raw.split("（", 1)[1].split("）", 1)[0] if "（" in _raw else ""
@@ -5750,7 +6105,8 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                     messages, _call, _stage, _on_rules_loaded,
 
                     on_reasoning=_on_phase_reasoning,
-                    on_delta=_on_phase_delta)
+                    on_delta=_on_phase_delta,
+                    usage_sink=_usage_acc)
             except Exception as e:
                 err = "读取创作规则失败：%s" % e
 
@@ -5887,7 +6243,8 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
 
             _d, _r, _t = _mk_hooks(_round, _hst)
             try:
-                _txt, _thk, _calls_n = _agent_hop_stream(_msgs, _r, _d, _t)
+                _txt, _thk, _calls_n = _agent_hop_stream(_msgs, _r, _d, _t,
+                                                        usage_sink=_usage_acc)
             except RuntimeError as e:
 
                 _finish_set = True
@@ -5942,7 +6299,8 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                 _final_text, _ = _agent_tool_second_pass(
                     messages, _hop_calls, _hop_items, first_content=body,
                     on_reasoning=lambda inc: _run_pub(run_id, {"type": "reasoning", "text": inc}),
-                    on_delta=lambda inc: _run_pub(run_id, {"type": "delta", "text": inc}))
+                    on_delta=lambda inc: _run_pub(run_id, {"type": "delta", "text": inc}),
+                    usage_sink=_usage_acc)
                 _turn_pub(run_id, "finish", "warn", trace, round_no=_round,
                           detail=_cap + " · 已收尾",
                           result={"ok": True, "hopLimit": True})
@@ -5979,6 +6337,10 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                 pass
             _run_pub(run_id, {"type": "error", "error": err})
     finally:
+
+
+
+        _agent_usage_persist_final(run_id, None)
         _runst.release_cancel(run_id)
         _run_pub(run_id, None)
 
@@ -6099,6 +6461,22 @@ def _recover_agent_runs():
 _recover_agent_runs()
 
 
+@app.route("/api/agent/ctx_budget", methods=["GET"])
+def api_agent_ctx_budget():
+    
+    try:
+        win = _llm.ctx_limit("assistant")
+        window = int(win) if win else None
+    except Exception:
+        window = None
+    try:
+        mo = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+        max_output = int(mo) if mo else None
+    except Exception:
+        max_output = None
+    return jsonify({"window": window, "maxOutput": max_output})
+
+
 @app.route("/api/agent_stream", methods=["POST"])
 def api_agent_stream():
     
@@ -6114,6 +6492,8 @@ def api_agent_stream():
     session_id = data.get("sessionId")
     assets = _agent_normalize_assets(data.get("assets"))
 
+    _ov_win, _ov_out = _agent_ctx_override(data)
+
 
     messages = [{"role": "system", "content": AGENT_SYSTEM_PROMPT}]
     messages.append({"role": "system", "content": _agent_capability_manifest()})
@@ -6125,10 +6505,16 @@ def api_agent_stream():
 
     _hist, _plan_armed, _hsrc = _agent_authoritative_history(session_id, data.get("history"))
     print(f"[agent] 会话 {session_id} 上下文来源={_hsrc} 条数={len(_hist)} 闸门={_plan_armed}", flush=True)
-    _agent_history_messages(messages, _hist, session_id)
-    messages.append({"role": "user", "content": _agent_user_message(text, assets)})
+    _agent_history_messages(messages, _hist, session_id, _ov_win, _ov_out)
+    messages.append({"role": "user", "content": _agent_user_message(text, assets, _ov_win)})
+
+
+
+
+    ctx_usage = _agent_ctx_usage(messages, session_id, _ov_win, _ov_out, tools=_agent_tools())
 
     run_id = _runst.create(session_id)
+    _agent_usage_ctx_set(run_id, ctx_usage)
     q = _run_sub(run_id)
     _threading.Thread(target=_agent_run_pipeline,
                       args=(run_id, messages, session_id, _plan_armed),
@@ -6137,6 +6523,7 @@ def api_agent_stream():
     def gen():
         try:
             yield _sse({"type": "run", "id": run_id})
+            yield _sse({"type": "ctx_usage", **ctx_usage})
             while True:
                 try:
                     ev = q.get(timeout=2.0)
@@ -6145,6 +6532,13 @@ def api_agent_stream():
                     continue
                 if ev is None:
                     return
+                if ev.get("type") in ("done", "error"):
+
+
+
+                    _fev = _agent_usage_final_ev(run_id, ctx_usage)
+                    if _fev:
+                        yield _sse(_fev)
                 yield _sse(ev)
                 if ev.get("type") in ("done", "error"):
                     return
@@ -6269,6 +6663,8 @@ def api_agent():
     session_id = data.get("sessionId")
     assets = _agent_normalize_assets(data.get("assets"))
 
+    _ov_win, _ov_out = _agent_ctx_override(data)
+
 
 
 
@@ -6280,8 +6676,8 @@ def api_agent():
 
     _hist, _plan_armed, _hsrc = _agent_authoritative_history(session_id, data.get("history"))
     print(f"[agent] 会话 {session_id} 上下文来源={_hsrc} 条数={len(_hist)} 闸门={_plan_armed}", flush=True)
-    _agent_history_messages(messages, _hist, session_id)
-    messages.append({"role": "user", "content": _agent_user_message(text, assets)})
+    _agent_history_messages(messages, _hist, session_id, _ov_win, _ov_out)
+    messages.append({"role": "user", "content": _agent_user_message(text, assets, _ov_win)})
 
     trace = [_turn_ev("think", "running")]
 

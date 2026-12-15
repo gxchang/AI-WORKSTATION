@@ -1,3 +1,4 @@
 flask
 requests
 pillow
+tiktoken>=0.7,<1.0

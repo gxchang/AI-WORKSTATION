@@ -1,6 +1,7 @@
 
 import os
 import re
+import json
 import threading
 import time
 
@@ -328,9 +329,25 @@ def chat(use_case, messages, model=None, tools=None, tool_choice=None,
     if stream:
         payload["stream"] = True
 
+
+
+        payload["stream_options"] = {"include_usage": True}
+
     url = f"{base}/chat/completions"
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    return _LLM_SESSION.post(url, headers=headers, json=payload, timeout=timeout, stream=stream)
+    _resp = _LLM_SESSION.post(url, headers=headers, json=payload, timeout=timeout, stream=stream)
+    if stream and getattr(_resp, "status_code", None) == 400 and "stream_options" in payload:
+        try:
+            _body = _resp.get_data(as_text=True)
+        except Exception:
+            _body = ""
+
+        if "stream_options" in _body or "unexpected" in _body.lower() or "extra" in _body.lower():
+            print("[llm.chat] 上游不认 stream_options，去掉后重试一次（用量改本地兜底）", flush=True)
+            payload.pop("stream_options", None)
+            _resp = _LLM_SESSION.post(url, headers=headers, json=payload,
+                                      timeout=timeout, stream=stream)
+    return _resp
 
 
 
@@ -360,3 +377,182 @@ def describe(r):
         return ""
     except Exception:
         return ""
+
+
+
+
+
+
+
+
+
+
+
+
+
+_TOOL_MARK_RULES = (
+    {"key": "dsml", "open": "<｜DSML｜", "close": "</｜DSML｜ calls>", "alias_close": "<｜DSML｜ calls>"},
+    {"key": "hermes", "open": "<tool_call", "close": "</tool_call>"},
+)
+
+_TOOL_MARK_OPENERS = tuple(r["open"] for r in _TOOL_MARK_RULES)
+
+
+def strip_tool_marks(text):
+    
+    s = text or ""
+    cut = len(s)
+    for op in _TOOL_MARK_OPENERS:
+        i = s.find(op)
+        if 0 <= i < cut:
+            cut = i
+    return s[:cut].strip(), (1 if cut < len(s) else 0)
+
+
+
+
+
+
+
+
+
+
+
+
+
+_USAGE_CACHE_KEYS = ("cache_read_input_tokens", "cached_tokens", "cache_tokens",
+                     "prompt_cache_hit_tokens")
+_USAGE_CACHE_WRITE_KEYS = ("cache_creation_input_tokens", "prompt_cache_miss_tokens")
+
+
+def _u_int(v):
+    
+    try:
+        n = int(v)
+    except Exception:
+        return 0
+    return n if n > 0 else 0
+
+
+def normalize_usage(u):
+    
+    if not isinstance(u, dict):
+        return {"input": 0, "output": 0, "total": 0, "cache_read": 0, "cache_write": 0}
+    inp = _u_int(u.get("prompt_tokens"))
+    if not inp:
+
+        inp = (_u_int(u.get("input_tokens"))
+               + _u_int(u.get("cache_read_input_tokens"))
+               + _u_int(u.get("cache_creation_input_tokens")))
+    out = _u_int(u.get("completion_tokens")) or _u_int(u.get("output_tokens"))
+    total = _u_int(u.get("total_tokens")) or (inp + out)
+
+    det = u.get("prompt_tokens_details")
+    cread = _u_int(det.get("cached_tokens")) if isinstance(det, dict) else 0
+    if not cread:
+        for k in _USAGE_CACHE_KEYS:
+            cread = _u_int(u.get(k))
+            if cread:
+                break
+    cwrite = 0
+    for k in _USAGE_CACHE_WRITE_KEYS:
+        cwrite = _u_int(u.get(k))
+        if cwrite:
+            break
+
+    cread = min(cread, inp)
+    return {"input": inp, "output": out, "total": total,
+            "cache_read": cread, "cache_write": cwrite}
+
+
+def iter_chat_stream(response, on_reasoning=None, on_delta=None, on_tool=None):
+    
+    acc = think_acc = ""
+    stripped_any = False
+    tc_buf = {}
+    announced = False
+    _on_r = on_reasoning or (lambda inc: None)
+    _on_d = on_delta or (lambda inc: None)
+
+    emitted = 0
+    for raw in response.iter_lines(decode_unicode=False):
+        if not raw:
+            continue
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        chunk = line[5:].strip()
+        if chunk == "[DONE]":
+            break
+        try:
+            obj = json.loads(chunk)
+        except Exception:
+            continue
+
+
+
+
+        _u = obj.get("usage")
+        if isinstance(_u, dict) and not (obj.get("choices") or []):
+            try:
+                response._agent_usage = _u
+                response._agent_usage_norm = normalize_usage(_u)
+            except Exception:
+                pass
+            continue
+        delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
+        rc = delta.get("reasoning_content")
+        if rc:
+            if think_acc and rc.startswith(think_acc) and len(rc) > len(think_acc):
+                inc = rc[len(think_acc):]
+            elif think_acc and rc == think_acc and len(think_acc) >= 64:
+                inc = ""
+            else:
+                inc = rc
+            if inc:
+                think_acc += inc
+                _on_r(inc)
+        c = delta.get("content")
+        if c:
+            if acc and c.startswith(acc) and len(c) > len(acc):
+                inc = c[len(acc):]
+            elif acc and c == acc and len(acc) >= 64:
+                inc = ""
+            else:
+                inc = c
+            if inc:
+                acc += inc
+                clean, stripped = strip_tool_marks(acc)
+                if stripped:
+                    stripped_any = True
+
+
+                if len(clean) > emitted:
+                    _on_d(clean[emitted:])
+                    emitted = len(clean)
+        for tc in (delta.get("tool_calls") or []):
+            idx = tc.get("index", 0)
+            b = tc_buf.setdefault(idx, {"id": "", "name": "", "args": ""})
+            if tc.get("id"):
+                b["id"] = tc["id"]
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                b["name"] = fn["name"]
+                if not announced:
+                    announced = True
+                    if on_tool:
+                        on_tool(fn["name"])
+            if fn.get("arguments"):
+                b["args"] += fn["arguments"]
+    clean, _ = strip_tool_marks(acc)
+    content = clean.strip()
+    think = think_acc.strip()
+    if not think:
+
+
+        pass
+    calls = [{"id": tc_buf[i].get("id") or ("call_%d" % i),
+              "name": tc_buf[i].get("name") or "",
+              "arguments": tc_buf[i].get("args") or "{}"}
+             for i in sorted(tc_buf.keys())]
+    return content, think, calls, stripped_any
