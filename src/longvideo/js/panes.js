@@ -846,7 +846,7 @@
   
   
   
-  const arLvText = (v) => (v === "adaptive" ? "自动" : v);
+  const arLvText = (v) => ((v === "adaptive" || v === "auto") ? "自动" : v);
   const ARRES = { wrap: null, panel: null, grid: null, sizes: null };
   
   function _syncArResTx() {

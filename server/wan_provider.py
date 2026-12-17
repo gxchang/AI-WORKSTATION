@@ -212,6 +212,74 @@ VIDEO_MODEL_LIMITS = {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    "pixverse/pixverse-v7": {
+        "label": "PixVerse V7",
+        "sizes": ["480p", "720p", "1080p", "2k"],
+        "default_size": "720p",
+        "min_seconds": 3, "max_seconds": 60,
+        "max_images": 30, "max_audios": 5, "max_videos": 5, "allow_video": True,
+        "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P", "2K"), "default_resolution": "720P",
+        "ratios": ("auto", "16:9", "4:3", "1:1", "3:4", "9:16", "3:2", "2:3", "21:9"),
+        "aspects": ("auto", "16:9", "4:3", "1:1", "3:4", "9:16", "3:2", "2:3", "21:9"),
+        "default_aspect_ratio": "auto",
+
+
+        "ratio_text_mode": "required", "default_text_ratio": "16:9",
+        "ratio_param": "aspect_ratio",
+        "modes": ("reference", "keyframe"),
+        "mode_labels": {"keyframe": "首帧模式"},
+        "keyframe_first_only": True,
+        "keyframe_no_aspect": True,
+        "mode_models": {"text": "pixverse/pixverse-v7-t2v",
+                        "reference": "pixverse/pixverse-v7-r2v",
+                        "keyframe": "pixverse/pixverse-v7-it2v"},
+        "mode_limits": {
+            "text": {"max_images": 0, "max_audios": 0, "max_videos": 0, "allow_video": False,
+                     "media_types": {},
+
+                     "ratios": ("16:9", "4:3", "1:1", "3:4", "9:16", "3:2", "2:3", "21:9")},
+            "keyframe": {"max_images": 1, "max_audios": 0, "max_videos": 0, "allow_video": False,
+                         "media_types": {"first_frame": "image_url"},
+                         "ratios": (), "no_last_frame": True},
+            "reference": {"max_images": 30, "max_audios": 5, "max_videos": 5, "allow_video": True,
+                          "media_types": {"image": "image_url", "video": "video_url",
+                                          "audio": "audio_url"}},
+        },
+        "no_media_modes": ("text",),
+        "media_types": {"first_frame": "image_url", "image": "image_url",
+                        "video": "video_url", "audio": "audio_url"},
+        "images_as_oss": True,
+        "fixed_params": {"audio": True},
+        "optional_params": ("seed",),
+        "keyframe_exclusive": True,
+        "note": "官方仅 cn-beijing；一个入口按模式路由三个官方模型（文生 -t2v / 首帧 -it2v / 参考 -r2v）；"
+                "时长 3~60s、480P/720P/1080P/2K；参考图≤30 / 视频≤5 / 音频≤5（视频/音频每段 3~30s、各合计≤30s）；"
+                "V7 无首尾帧（只有首帧模式，不收尾帧、无画幅参数）；画幅 9 档、首档「自动」（auto，默认）；"
+                "参考模式原样下发 auto，文生 t2v 无 auto 回落 16:9（多段视频时官方不允许 auto）；"
+                "图片须公网 URL（本接入走 OSS 临时地址，真机待验）",
+    },
 }
 
 _VIDEO_FALLBACK_LIMITS = {
@@ -490,6 +558,17 @@ def video_limits(model):
 def limits(model):
     
     return video_limits(model)
+
+
+def resolve_video_model(model, mode=None):
+    
+    m = str(model or "").strip()
+    lim = VIDEO_MODEL_LIMITS.get(m) or {}
+    mm = lim.get("mode_models") or {}
+    if not mm:
+        return m
+    md = str(mode or "text").strip().lower()
+    return mm.get(md) or mm.get("reference") or m
 
 
 
@@ -852,6 +931,17 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     prompt = _ark.translate_prompt_marks(str(data.get("prompt") or ""))
     lim = video_limits(model)
     label = str(lim.get("label") or "该百炼视频模型")
+
+
+
+    _mode_models = lim.get("mode_models") or {}
+    if _mode_models:
+        if mode not in _mode_models:
+            return None, "%s不支持「%s」模式。" % (label, mode)
+        model = _mode_models[mode]
+        _merged = dict(lim)
+        _merged.update((lim.get("mode_limits") or {}).get(mode) or {})
+        lim = _merged
     mtypes = lim.get("media_types") or {}
 
 
@@ -876,14 +966,23 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
         if n and len(items) > n:
             return None, f"当前{label}{label_item}最多 {n} 份，你传了 {len(items)} 份。"
 
+
+    if mode in (lim.get("no_media_modes") or ()) and (ff or lf or imgs or audios or vids):
+        return None, ("%s的文生视频只接收文字提示词，不接受参考素材；"
+                      "如需参考图/视频/音频请用「全能参考」模式上传素材。" % label)
+
     media = []
 
     def _img_url(u):
+
+
+        if lim.get("images_as_oss"):
+            return _oss_url(u, "image")
         return b64_fn(u) if b64_fn else u
 
     def _oss_url(u, kind):
         if not oss_fn:
-            raise RuntimeError("存在音视频参考素材，但本次调用没有提供临时 URL 上传回调。")
+            raise RuntimeError("存在需临时 URL 的参考素材（音视频或图片），但本次调用没有提供临时 URL 上传回调。")
         return oss_fn(u, kind)
 
     def _mtype(key):
@@ -900,7 +999,14 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
             if lim.get("keyframe_exclusive", True) and (imgs or audios or vids):
                 return None, ("%s的首帧/首尾帧模式不能与参考图/视频/音频混用（官方素材组合规则）。"
                               "请改用「参考生视频」模式，或移除多余素材。" % label)
-            if not ff and not lf:
+            _kf_name = (lim.get("mode_labels") or {}).get("keyframe") or "首尾帧"
+
+            if lim.get("no_last_frame"):
+                if lf:
+                    return None, "%s的「%s」只接受首帧图片，不支持尾帧（该模型没有尾帧参数）。" % (label, _kf_name)
+                if not ff:
+                    return None, "%s的「%s」需要提供一张首帧图片。" % (label, _kf_name)
+            elif not ff and not lf:
                 return None, "首尾帧模式至少需要提供首帧或尾帧图片。"
             if ff:
                 media.append({"type": _mtype("first_frame"), "url": _img_url(ff)})
@@ -968,7 +1074,8 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     if mode in (lim.get("adaptive_forced_modes") or ()):
         ratio = "adaptive"
     if ratio:
-        params["ratio"] = ratio
+
+        params[str(lim.get("ratio_param") or "ratio")] = ratio
 
 
     if task_type:

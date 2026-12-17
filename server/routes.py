@@ -697,7 +697,8 @@ def _submit_video_to_wan(data):
     payload, err = _wanprov.to_wan_video_payload(
         {**data, "model": model},
         b64_fn=_to_b64_if_local,
-        oss_fn=lambda u, kind: _wanprov.upload_material(u, kind, model),
+        oss_fn=lambda u, kind: _wanprov.upload_material(
+            u, kind, _wanprov.resolve_video_model(model, data.get("mode"))),
     )
     if err:
         return {"error": err}, 400
@@ -5419,6 +5420,11 @@ _TURN_STEP_BASE = {
 
     "reason": "推理",
     "followup": "处理结果",
+
+
+
+
+
     "rules":  "读取规则",
     "read":   "读取规则",
     "plan":   "规划内容",
@@ -5565,6 +5571,109 @@ def _turn_detail_rules(stage):
     return ("第 %d 步 · %s" % (no, title)) if title else ""
 
 
+def _fmt_zh_volume(n):
+    
+    try:
+        n = int(n)
+    except Exception:
+        return ""
+    if n <= 0:
+        return ""
+    if n < 1000:
+        return "%d 字" % n
+    return "%.1fK 字" % (n / 1000.0)
+
+
+def _turn_detail_rules_done(stage):
+    
+    base = _turn_detail_rules(stage)
+    vol = ""
+    try:
+        path = _SCREENPLAY_RULES.get(stage)
+        if path and os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as f:
+                vol = _fmt_zh_volume(len(f.read()))
+    except Exception:
+        vol = ""
+    return " · ".join([x for x in (base, vol) if x])
+
+
+def _turn_detail_plan(stage):
+    
+    _no, title = _SCREENPLAY_STEP_NO.get(stage, (0, ""))
+    return ("按规则构思「%s」" % title) if title else ""
+
+
+def _turn_detail_write(stage):
+    
+    _no, title = _SCREENPLAY_STEP_NO.get(stage, (0, ""))
+    return ("产出：%s" % title) if title else ""
+
+
+def _turn_result_write(text):
+    
+    n = len((text or "").strip())
+    if not n:
+        return None
+    return {"ok": True, "chars": n}
+
+
+def _turn_detail_input(messages):
+    
+    if not messages:
+        return ""
+    last = messages[-1] if isinstance(messages[-1], dict) else {}
+    content = last.get("content")
+    chars, imgs = 0, 0
+    if isinstance(content, list):
+        for p in content:
+            if not isinstance(p, dict):
+                continue
+            if p.get("type") == "text":
+                chars += len(str(p.get("text") or ""))
+            elif p.get("type") == "image_url":
+                imgs += 1
+    else:
+        chars = len(str(content or ""))
+    parts = []
+    if chars:
+        parts.append("输入 %s" % _fmt_zh_volume(chars))
+    if imgs:
+        parts.append("%d 张图" % imgs)
+    hist = 0
+    for m in messages[:-1]:
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant"):
+            hist += 1
+    if hist:
+        parts.append("历史 %d 条" % hist)
+    return " · ".join(parts)
+
+
+def _turn_detail_reason_done(chars):
+    
+    return ("推理 %s" % _fmt_zh_volume(chars)) if chars else ""
+
+
+def _turn_detail_followup(items, round_no=2):
+    
+    try:
+        n = len([i for i in (items or []) if isinstance(i, dict)])
+    except Exception:
+        n = 0
+    err = 0
+    try:
+        err = len([i for i in (items or [])
+                   if isinstance(i, dict) and (i.get("error") or i.get("kind") == "error")])
+    except Exception:
+        err = 0
+    parts = ["第 %d 轮" % int(round_no or 2)]
+    if n:
+        parts.append("回收 %d 项结果" % n)
+    if err:
+        parts.append("失败 %d" % err)
+    return " · ".join(parts)
+
+
 def _turn_label_write(stage):
     return "正在撰写%s" % _SCREENPLAY_STEP_ACT.get(stage, "内容")
 
@@ -5642,6 +5751,12 @@ def _run_snapshot_events(row):
         if _cn:
             evs.append({"type": "done", "replayed": True, "canceled": True, **_cn})
     return evs
+
+
+def _agent_think_join(*parts):
+    
+    segs = [str(p).strip() for p in parts if p is not None and str(p).strip()]
+    return "\n\n".join(segs)
 
 
 def _agent_done_payload(items, body, think):
@@ -5967,20 +6082,26 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
             return
 
 
-        _turn_pub(run_id, "think", "running", trace)
+
+
+        _in_desc = _turn_detail_input(messages)
+        _turn_pub(run_id, "think", "running", trace, detail=_in_desc)
 
 
 
 
         _out = {"reason": False, "delta": False}
 
+        _think_len = [0]
+
         def _turn_close_prior():
 
 
             if _out["reason"]:
-                _turn_pub(run_id, "reason", "done", trace)
+                _turn_pub(run_id, "reason", "done", trace,
+                          detail=_turn_detail_reason_done(_think_len[0]))
             else:
-                _turn_pub(run_id, "think", "done", trace)
+                _turn_pub(run_id, "think", "done", trace, detail=_in_desc)
 
         def _hop1_delta(inc):
             if not _out["delta"]:
@@ -5995,8 +6116,9 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
             if not _out["reason"] and not _out["delta"]:
                 _out["reason"] = True
 
-                _turn_pub(run_id, "think", "done", trace)
+                _turn_pub(run_id, "think", "done", trace, detail=_in_desc)
                 _turn_pub(run_id, "reason", "running", trace)
+            _think_len[0] += len(inc or "")
             _run_pub(run_id, {"type": "reasoning", "text": inc})
 
         def _hop1_tool(name):
@@ -6009,8 +6131,12 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                 _turn_close_prior()
 
             if name == "read_screenplay_rules":
+
+
+
+
+
                 _msg = _turn_label("rules", "running")
-                _turn_pub(run_id, "rules", "running", trace)
             else:
 
 
@@ -6040,9 +6166,13 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
 
         if not _calls1:
             if _out["delta"]:
-                _turn_pub(run_id, "write", "done", trace)
+
+                _turn_pub(run_id, "write", "done", trace,
+                          result=_turn_result_write(body))
             else:
-                _turn_pub(run_id, "reason" if _out["reason"] else "think", "done", trace)
+                _turn_pub(run_id, "reason" if _out["reason"] else "think", "done", trace,
+                          detail=(_turn_detail_reason_done(_think_len[0])
+                                  if _out["reason"] else _in_desc))
                 _turn_pub(run_id, "finish", "done", trace)
             done_ev = _agent_done_payload([], body, think)
             done_ev["hops"] = 1
@@ -6080,14 +6210,18 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                 def _on_rules_loaded(st):
 
 
-                    _turn_pub(run_id, "rules", "done", trace)
-                    _turn_pub(run_id, "read", "running", trace)
+
+
+
+                    _turn_pub(run_id, "rules", "done", trace,
+                              detail=_turn_detail_rules_done(_stage),
+                              result={"ok": True})
 
                 def _on_phase_reasoning(inc):
                     if not _phase["reasoning"]:
                         _phase["reasoning"] = True
-                        _turn_pub(run_id, "read", "done", trace)
-                        _turn_pub(run_id, "plan", "running", trace)
+                        _turn_pub(run_id, "plan", "running", trace,
+                                  detail=_turn_detail_plan(_stage))
                     _run_pub(run_id, {"type": "reasoning", "text": inc})
 
                 def _on_phase_delta(inc):
@@ -6095,10 +6229,9 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                         _phase["delta"] = True
                         if _phase["reasoning"]:
                             _turn_pub(run_id, "plan", "done", trace)
-                        else:
-                            _turn_pub(run_id, "read", "done", trace)
                         _turn_pub(run_id, "write", "running", trace,
-                                  label=_turn_label_write(_stage))
+                                  label=_turn_label_write(_stage),
+                                  detail=_turn_detail_write(_stage))
                     _run_pub(run_id, {"type": "delta", "text": inc})
 
                 _say, _think2 = _screenplay_second_pass(
@@ -6119,19 +6252,26 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
 
             if _phase["delta"]:
                 _turn_pub(run_id, "write", "done", trace,
-                          label=_turn_label_write_done(_stage))
+                          label=_turn_label_write_done(_stage),
+                          result=_turn_result_write(_say))
             elif _phase["reasoning"]:
                 _turn_pub(run_id, "plan", "done", trace)
             else:
-                _turn_pub(run_id, "read", "done", trace)
 
 
-            done_ev = _agent_done_payload([], _say, _think2)
+                pass
+
+
+
+
+
+            _think_all = _agent_think_join(think, _think2)
+            done_ev = _agent_done_payload([], _say, _think_all)
             done_ev["hops"] = 1
             done_ev["stage"] = _stage
             done_ev["turn"] = trace
             _runst.mark(run_id, status="done", result=done_ev,
-                        state={"text": _say, "think": _think2, "turn_trace": trace})
+                        state={"text": _say, "think": _think_all, "turn_trace": trace})
             _run_pub(run_id, done_ev)
             return
 
@@ -6190,6 +6330,10 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
 
         _final_text, _finish_set = "", False
         _hop_calls, _hop_items = _calls1, _got1
+
+
+
+        _think_parts = [think]
         _round = 1
         while _round < _AGENT_MAX_HOPS:
             _round += 1
@@ -6213,8 +6357,11 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
             if _led and len(_msgs) > 1:
 
                 _msgs[-1]["content"] = _msgs[-1]["content"] + "\n\n" + _led
-            _turn_pub(run_id, "followup", "running", trace, round_no=_round)
-            _hst = {"reason": False, "delta": False}
+
+            _fb_desc = _turn_detail_followup(_hop_items, _round)
+            _turn_pub(run_id, "followup", "running", trace, round_no=_round,
+                      detail=_fb_desc)
+            _hst = {"reason": False, "delta": False, "rl": 0}
 
             def _mk_hooks(_rnd, _hst):
                 def _d(inc):
@@ -6222,23 +6369,31 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                         _hst["delta"] = True
 
                         _turn_pub(run_id, "reason" if _hst["reason"] else "followup",
-                                  "done", trace, round_no=_rnd)
+                                  "done", trace, round_no=_rnd,
+                                  detail=(_turn_detail_reason_done(_hst["rl"])
+                                          if _hst["reason"] else _fb_desc))
                         _turn_pub(run_id, "write", "running", trace, round_no=_rnd)
                     _run_pub(run_id, {"type": "delta", "text": inc})
 
                 def _r(inc):
                     if not _hst["reason"] and not _hst["delta"]:
                         _hst["reason"] = True
-                        _turn_pub(run_id, "followup", "done", trace, round_no=_rnd)
+                        _turn_pub(run_id, "followup", "done", trace, round_no=_rnd,
+                                  detail=_fb_desc)
                         _turn_pub(run_id, "reason", "running", trace, round_no=_rnd)
+                    _hst["rl"] += len(inc or "")
                     _run_pub(run_id, {"type": "reasoning", "text": inc})
 
                 def _t(name):
                     if _hst["delta"]:
+
+
                         _turn_pub(run_id, "write", "done", trace, round_no=_rnd)
                     else:
                         _turn_pub(run_id, "reason" if _hst["reason"] else "followup",
-                                  "done", trace, round_no=_rnd)
+                                  "done", trace, round_no=_rnd,
+                                  detail=(_turn_detail_reason_done(_hst["rl"])
+                                          if _hst["reason"] else _fb_desc))
                 return _d, _r, _t
 
             _d, _r, _t = _mk_hooks(_round, _hst)
@@ -6253,6 +6408,8 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                           result={"ok": True, "degraded": True, "error": str(e)[:120]})
                 print(f"[agent-loop] 第 {_round} 跳失败，回退 summary：{e}", flush=True)
                 break
+
+            _think_parts.append(_thk)
             if not _calls_n:
                 _final_text = _txt
                 _finish_set = True
@@ -6278,15 +6435,17 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                 print(f"[agent-loop] 第 {_round} 跳工具执行中被叫停，停止循环", flush=True)
                 break
 
+
+        _think_all = _agent_think_join(*_think_parts)
         if _runst.is_canceled(run_id):
 
             _turn_pub(run_id, "tools", "skipped", trace, label="已停止",
                       detail="用户叫停，剩余未执行", kind="tool", round_no=_round)
             _turn_pub(run_id, "finish", "done", trace, round_no=_round)
-            _ev = _agent_canceled_payload(items, _final_text or body, think, _round)
+            _ev = _agent_canceled_payload(items, _final_text or body, _think_all, _round)
             _ev["turn"] = trace
             _runst.mark(run_id, status="canceled", result=_ev,
-                        state={"text": body, "think": think, "turn_trace": trace})
+                        state={"text": body, "think": _think_all, "turn_trace": trace})
             _run_pub(run_id, _ev)
             _runst.release_cancel(run_id)
             return
@@ -6296,11 +6455,13 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
             _turn_pub(run_id, "finish", "running", trace, round_no=_round)
             _cap = "达到轮次上限 %d 跳" % _AGENT_MAX_HOPS
             try:
-                _final_text, _ = _agent_tool_second_pass(
+                _final_text, _thk_cap = _agent_tool_second_pass(
                     messages, _hop_calls, _hop_items, first_content=body,
                     on_reasoning=lambda inc: _run_pub(run_id, {"type": "reasoning", "text": inc}),
                     on_delta=lambda inc: _run_pub(run_id, {"type": "delta", "text": inc}),
                     usage_sink=_usage_acc)
+
+                _think_all = _agent_think_join(_think_all, _thk_cap)
                 _turn_pub(run_id, "finish", "warn", trace, round_no=_round,
                           detail=_cap + " · 已收尾",
                           result={"ok": True, "hopLimit": True})
@@ -6310,11 +6471,11 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
                           result={"ok": True, "hopLimit": True, "degraded": True,
                                   "error": str(e)[:120]})
                 print(f"[agent-loop] 达到轮次上限后收尾失败，回退 summary：{e}", flush=True)
-        done_ev = _agent_done_payload(items, _final_text or body, think)
+        done_ev = _agent_done_payload(items, _final_text or body, _think_all)
         done_ev["turn"] = trace
         done_ev["hops"] = _round
         _runst.mark(run_id, status="done", result=done_ev,
-                    state={"text": body, "think": think, "turn_trace": trace})
+                    state={"text": body, "think": _think_all, "turn_trace": trace})
 
 
         _agent_record_turn(session_id, run_id, messages, done_ev)

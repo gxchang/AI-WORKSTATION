@@ -3243,7 +3243,8 @@ def _wan_create_video(images_urls, audio_urls, prompt, seconds, mode="reference"
              "size": size, "aspect_ratio": aspect_ratio,
              "images": images_urls or [], "audios": audio_urls or []},
             b64_fn=_local_to_b64,
-            oss_fn=lambda u, kind: _wan.upload_material(u, kind, mdl),
+            oss_fn=lambda u, kind: _wan.upload_material(
+                u, kind, _wan.resolve_video_model(mdl, mode)),
         )
     except Exception as e:
         return _FakeResp(400, {"error": {"message": f"参考素材上传失败：{e}"}})
