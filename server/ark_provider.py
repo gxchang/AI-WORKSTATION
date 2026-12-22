@@ -35,9 +35,11 @@ DEFAULTS = {
                      "doubao-seedream-5-0-flash-260915", "doubao-seedream-4-0-260415"],
 
 
-    "video_models": ["doubao-seedance-2-5-flash-261115", "doubao-seedance-2-5-260628",
-                     "doubao-seedance-2-0-260128", "doubao-seedance-2-0-fast-260128",
-                     "doubao-seedance-2-0-mini-260615"],
+
+
+    "video_models": ["doubao-seedance-2-6-261215", "doubao-seedance-2-5-flash-261115",
+                     "doubao-seedance-2-5-260628", "doubao-seedance-2-0-260128",
+                     "doubao-seedance-2-0-fast-260128", "doubao-seedance-2-0-mini-260615"],
 }
 
 
@@ -227,7 +229,12 @@ def image_models():
 
 def video_models():
     
-    return list(get("video_models") or DEFAULTS["video_models"])
+    declared = [m for m in DEFAULTS["video_models"] if m in VIDEO_MODEL_LIMITS]
+    for m in VIDEO_MODEL_LIMITS:
+        if m not in declared:
+            declared.append(m)
+    custom = [m for m in (get("video_models") or []) if m and m not in declared]
+    return declared + custom
 
 
 def is_video_model(model):
@@ -360,6 +367,29 @@ def resolve_tier(size, limits):
 
 
 VIDEO_MODEL_LIMITS = {
+
+
+
+
+
+
+    "doubao-seedance-2-6-261215": {
+        "label": "豆包 Seedance 2.6",
+        "sizes": ["720p", "1080p", "4k"],
+        "min_seconds": 4, "max_seconds": 30,
+        "max_images": 30, "max_audios": 10, "max_videos": 10, "allow_video": True,
+        "submit_gap_base": 10,
+        "note": "时长 4~30s；不支持 480p（720p/1080p/4k）；参考图≤30 / 参考音频≤10 / 参考视频≤10（合计≤50）；不支持样片模式；成片 24h 有效自动转存",
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"),
+        "default_output_format": "mp4",
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+    },
     "doubao-seedance-2-5-260628": {
         "label": "豆包 Seedance 2.5",
         "sizes": ["480p", "720p", "1080p", "4k"],
