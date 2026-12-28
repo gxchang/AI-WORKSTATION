@@ -4,6 +4,12 @@ import math
 import re
 
 
+try:
+    from . import caps_switch as _caps_switch
+except ImportError:
+    import caps_switch as _caps_switch
+
+
 PIXEL_TIERS = {"1K": 1048576, "1.5K": 2359296, "2K": 4194304,
                "3K": 9437184, "4K": 16777216}
 
@@ -70,6 +76,54 @@ MS_TIER_PRESETS_2K = {
 
 MS_EDGE_HARD_MAX = 2048
 
+
+
+
+
+
+
+_ARK_PE_STD_ONLY = {"label": "提示词增强", "param": "optimize_prompt_options.mode",
+                    "type": "enum", "values": ("standard",),
+                    "labels": {"standard": "标准"}, "default": "standard"}
+_ARK_PE_STD_FAST = {"label": "提示词增强", "param": "optimize_prompt_options.mode",
+                    "type": "enum", "values": ("standard", "fast"),
+                    "labels": {"standard": "标准", "fast": "极速"}, "default": "standard"}
+
+_WAN_PE = {"label": "提示词增强", "param": "prompt_extend", "type": "bool", "default": True}
+
+_COMFY_PE = {"label": "提示词增强", "param": "pe", "type": "bool", "default": False}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+_ARK_FMT_PNG = {"label": "图片格式", "param": "output_format", "type": "enum",
+                "values": ("png", "jpeg"), "labels": {"png": "PNG", "jpeg": "JPEG"},
+                "default": "png"}
+_ARK_FMT_JPEG = {"label": "图片格式", "param": "output_format", "type": "enum",
+                 "values": ("png", "jpeg"), "labels": {"png": "PNG", "jpeg": "JPEG"},
+                 "default": "jpeg"}
+_ARK_BG_55 = {"label": "透明背景", "param": "background", "type": "enum",
+              "values": ("auto", "transparent", "opaque"),
+              "labels": {"auto": "自动", "transparent": "透明", "opaque": "不透明"},
+              "default": "auto",
+              "forces": {"transparent": {"image_format": "png"}}}
+_ARK_BG_50 = {"label": "透明背景", "param": "background", "type": "enum",
+              "values": ("transparent", "opaque"),
+              "labels": {"transparent": "透明", "opaque": "不透明"},
+              "default": "opaque",
+              "alpha_edit_only": True,
+              "forces": {"transparent": {"image_format": "png"}}}
+
 CAPS = {
 
 
@@ -82,12 +136,21 @@ CAPS = {
         "max_ref_images": 10,
         "sequential": False, "seed": False, "png": True,
         "can_t2i": True, "can_edit": True,
+
+
+
+        "prompt_enhance": _ARK_PE_STD_ONLY,
+
+        "image_format": _ARK_FMT_PNG, "background": _ARK_BG_55,
     },
     "doubao-seedream-5-0-pro-260628": {
         "tiers": ["1K", "1.5K", "2K"], "min_px": 921600, "max_px": 4624220,
         "max_ref_images": 10,
         "sequential": False, "seed": False, "png": True,
         "can_t2i": True, "can_edit": True,
+        "prompt_enhance": _ARK_PE_STD_FAST,
+
+        "image_format": _ARK_FMT_JPEG, "background": _ARK_BG_50,
     },
 
 
@@ -99,15 +162,22 @@ CAPS = {
         "max_ref_images": 10,
         "sequential": False, "seed": False, "png": True,
         "can_t2i": True, "can_edit": True,
+        "prompt_enhance": _ARK_PE_STD_ONLY,
+
+        "image_format": _ARK_FMT_JPEG, "background": _ARK_BG_50,
     },
 
 
 
     "doubao-seedream-4-0-260415": {
         "tiers": ["1K", "2K", "4K"], "min_px": 921600, "max_px": 16777216,
-        "max_ref_images": 10,
+
+
+
+        "max_ref_images": 14,
         "sequential": True, "seed": False, "png": False,
         "can_t2i": True, "can_edit": True,
+        "prompt_enhance": _ARK_PE_STD_FAST,
     },
 
 
@@ -150,24 +220,28 @@ CAPS = {
         "max_ref_images": 3,
         "sequential": False, "seed": True, "png": False,
         "can_t2i": True, "can_edit": True, "negative_prompt": True,
+        "prompt_enhance": _WAN_PE,
     },
     "qwen-image-3.0": {
         "tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
         "max_ref_images": 3,
         "sequential": False, "seed": True, "png": False,
         "can_t2i": True, "can_edit": True, "negative_prompt": True,
+        "prompt_enhance": _WAN_PE,
     },
     "qwen-image-2.1-pro": {
         "tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
         "max_ref_images": 10,
         "sequential": False, "seed": True, "png": False,
         "can_t2i": True, "can_edit": True, "negative_prompt": False,
+        "prompt_enhance": _WAN_PE,
     },
     "qwen-image-2.1-turbo": {
         "tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
         "max_ref_images": 10,
         "sequential": False, "seed": True, "png": False,
         "can_t2i": True, "can_edit": True, "negative_prompt": False,
+        "prompt_enhance": _WAN_PE,
     },
 
 
@@ -182,6 +256,7 @@ CAPS = {
         "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
         "max_ref_images": 16, "seed": True,
         "can_t2i": True, "can_edit": True,
+        "prompt_enhance": _COMFY_PE,
     },
 
 
@@ -190,6 +265,7 @@ CAPS = {
         "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
         "max_ref_images": 16, "seed": True,
         "can_t2i": True, "can_edit": True,
+        "prompt_enhance": _COMFY_PE,
     },
 }
 
@@ -201,7 +277,8 @@ FALLBACK_CAPS = {
     "ark": {"tiers": ["1K", "2K", "3K", "4K"], "min_px": 921600, "max_px": 16777216,
             "max_ref_images": 14,
             "sequential": False, "seed": False, "png": False,
-            "can_t2i": True, "can_edit": True},
+            "can_t2i": True, "can_edit": True,
+            "prompt_enhance": _ARK_PE_STD_FAST},
     "ms": {"edge_min": 64, "edge_max": 1664,
            "tier_presets": {"2K": MS_TIER_PRESETS_2K},
            "can_t2i": True, "can_edit": True, "seed": True},
@@ -210,12 +287,14 @@ FALLBACK_CAPS = {
     "wan": {"tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
             "max_ref_images": 3,
             "sequential": False, "seed": True, "png": False,
-            "can_t2i": True, "can_edit": True, "negative_prompt": False},
+            "can_t2i": True, "can_edit": True, "negative_prompt": False,
+            "prompt_enhance": _WAN_PE},
 
     "comfyui": {"tiers": ["2K", "4K", "8K"],
                 "ratios": ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"],
                 "max_ref_images": 16, "seed": True,
-                "can_t2i": True, "can_edit": True},
+                "can_t2i": True, "can_edit": True,
+                "prompt_enhance": _COMFY_PE},
 }
 
 
@@ -251,6 +330,15 @@ PARAM_CAP = {
     "aspect_ratio": "ratios",
     "ratio": "ratios",
     "seed": "seed",
+
+
+    "prompt_enhance": "prompt_enhance",
+
+
+
+    "output_format": "image_format",
+    "image_format": "image_format",
+    "background": "background",
 }
 
 
@@ -301,6 +389,10 @@ def can_edit(model):
 
 
 
+
+
+
+
 PROVIDERS = {
 
     "ark": {
@@ -327,7 +419,17 @@ PROVIDERS = {
             {"to": "sequential_image_generation", "kind": "const",
              "value": "disabled", "gate": "sequential"},
 
-            {"to": "output_format", "kind": "const", "value": "png", "gate": "png"},
+
+
+            {"to": "output_format", "kind": "cap", "cap": "image_format", "from": "image_format"},
+
+
+            {"to": "background", "kind": "cap", "cap": "background", "from": "background"},
+
+
+
+            {"to": "optimize_prompt_options", "kind": "cap", "cap": "prompt_enhance",
+             "from": "prompt_enhance", "wrap": "mode"},
         ],
     },
 
@@ -383,7 +485,9 @@ PROVIDERS = {
             {"to": "seed", "kind": "cast_int", "from": "seed", "gate": "seed"},
 
 
-            {"to": "prompt_extend", "kind": "const", "value": False},
+
+            {"to": "prompt_extend", "kind": "cap", "cap": "prompt_enhance",
+             "from": "prompt_enhance"},
             {"to": "watermark", "kind": "const", "value": False},
 
 
@@ -707,6 +811,8 @@ def build_payload(provider, payload, first_model=None):
     model = str(p.get("model") or "").strip() or str(first_model or "").strip()
     caps = caps_for(model, provider)
 
+    _cap_vals = _caps_switch.resolve(caps, p)
+
     out = {}
     for f in spec["fields"]:
         to = f["to"]
@@ -716,6 +822,24 @@ def build_payload(provider, payload, first_model=None):
             if f.get("gate") and not caps.get(f["gate"]):
                 continue
             out[to] = f["value"]
+            continue
+
+        if kind == "cap":
+
+
+            decl = caps.get(f.get("cap") or to)
+            if not isinstance(decl, dict):
+                continue
+
+
+
+            v = _cap_vals.get(f.get("cap") or to)
+            if v is None:
+                continue
+            if f.get("wrap"):
+                out[to] = {str(f["wrap"]): v}
+            else:
+                out[to] = v
             continue
 
         if kind == "model":

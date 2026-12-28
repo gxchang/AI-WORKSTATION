@@ -65,11 +65,19 @@ class AgnesSubmitter(SegmentSubmitter):
 
     def submit(self, req, attempt=0):
         from . import _core
+
+
+
+
         return _core._agnes_create_video(
             req.get("images") or [], req.get("audios") or [], req.get("prompt") or "",
             req.get("seconds") or 5, attempt, req.get("mode") or "reference",
             size=req.get("size") or "720P", aspect_ratio=req.get("aspect_ratio") or "16:9",
-            model=self.model)
+            model=self.model,
+            seed=req.get("seed"),
+            prompt_enhance=req.get("prompt_enhance"),
+            sound=req.get("sound"),
+            dynamic_range=req.get("dynamic_range"))
 
     def poll(self, video_id, timeout=600, should_stop=None, on_state=None):
 

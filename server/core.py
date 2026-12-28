@@ -1305,6 +1305,13 @@ VIDEO_PARAM_CAP = {
     "post_sample": "post_refine",
     "face": "post_face",
     "selflift": "selflift",
+
+
+
+
+    "prompt_enhance": "prompt_enhance",
+    "sound": "sound",
+    "dynamic_range": "dynamic_range",
 }
 
 VIDEO_NON_PARAM_CAPS = frozenset({"label", "note", "min_seconds", "max_seconds",
@@ -1314,7 +1321,9 @@ VIDEO_NON_PARAM_CAPS = frozenset({"label", "note", "min_seconds", "max_seconds",
 
                                   "reference_task_types", "adaptive_forced_modes",
                                   "smart_duration_forced_modes", "smart_duration_supported",
-                                  "output_formats", "default_output_format"})
+                                  "output_formats", "default_output_format",
+
+                                  "only_region", "ratio_only_at"})
 
 
 def _video_param_cap():

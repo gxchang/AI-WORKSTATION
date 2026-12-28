@@ -13,6 +13,12 @@ except ImportError:
     import imgen as _imgen
 
 
+try:
+    from . import caps_switch as _caps_switch
+except ImportError:
+    import caps_switch as _caps_switch
+
+
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -389,6 +395,9 @@ VIDEO_MODEL_LIMITS = {
         "default_output_format": "mp4",
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
     "doubao-seedance-2-5-260628": {
         "label": "豆包 Seedance 2.5",
@@ -409,6 +418,9 @@ VIDEO_MODEL_LIMITS = {
         "default_output_format": "mp4",
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
 
 
@@ -431,6 +443,9 @@ VIDEO_MODEL_LIMITS = {
         "default_output_format": "mp4",
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
     "doubao-seedance-2-0-260128": {
         "label": "豆包 Seedance 2.0",
@@ -445,6 +460,9 @@ VIDEO_MODEL_LIMITS = {
         "smart_duration_supported": True,
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
     "doubao-seedance-2-0-fast-260128": {
         "label": "豆包 Seedance 2.0 Fast",
@@ -456,6 +474,9 @@ VIDEO_MODEL_LIMITS = {
         "smart_duration_supported": True,
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
     "doubao-seedance-2-0-mini-260615": {
         "label": "豆包 Seedance 2.0 Mini",
@@ -467,6 +488,9 @@ VIDEO_MODEL_LIMITS = {
         "smart_duration_supported": True,
         "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
         "default_aspect_ratio": "adaptive",
+
+
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
 }
 
@@ -590,6 +614,15 @@ def to_ark_video_payload(data, b64_fn=None):
     fmt = str(data.get("output_format") or "").strip().lower()
     if fmt and fmts and fmt in fmts:
         payload["output_format"] = fmt
+
+
+    for _ck in ("prompt_enhance", "sound"):
+        _decl = lim.get(_ck)
+        if not isinstance(_decl, dict):
+            continue
+        _v = _caps_switch.value(_decl, data.get(_ck))
+        if _v is not None:
+            payload[str(_decl.get("param") or _ck)] = _v
 
     if data.get("seed") not in (None, "", -1):
         try:

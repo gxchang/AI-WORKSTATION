@@ -19,6 +19,7 @@ import server.tts_models as _ttsmodels
 import server.ark_provider as _arkprov
 import server.comfyui_provider as _xgprov
 import server.wan_provider as _wanprov
+import server.sand_provider as _sandprov
 from server.video_caps import (
     video_provider_models as _video_provider_models,
     video_provider_state as _video_provider_state,
@@ -27,6 +28,7 @@ import server.ms_provider as _msprov
 import server.llm as _llm
 import server.agent_runs as _runst
 import server.imgen as _imgen
+import server.caps_switch as _caps_switch
 from core import token_count as _tokcnt
 from core import media_gc as _mgc
 from core import thumbs as _thumbs
@@ -562,6 +564,10 @@ def _video_fingerprint(data):
         _brief(d.get("seed")), _brief(d.get("sessionId")),
         _brief(d.get("images")), _brief(d.get("audios")), _brief(d.get("videos")),
         _brief(d.get("first_frame")), _brief(d.get("last_frame")),
+
+
+
+        _brief(d.get("prompt_enhance")), _brief(d.get("sound")), _brief(d.get("dynamic_range")),
     ]
     return _hl.md5("|".join(parts).encode("utf-8")).hexdigest()
 
@@ -600,6 +606,8 @@ def _submit_video(data):
         _dest, _submit_fn = "ark", _submit_video_to_ark
     elif _wanprov.is_video_model(model):
         _dest, _submit_fn = "wan", _submit_video_to_wan
+    elif _sandprov.is_video_model(model):
+        _dest, _submit_fn = "sand", _submit_video_to_sand
     else:
         _dest, _submit_fn = "agnes", _submit_video_to_agnes
 
@@ -607,6 +615,7 @@ def _submit_video(data):
     _key_of = {"comfyui": lambda: _xgprov.base_url(),
                "ark": lambda: _arkprov.get("api_key"),
                "wan": lambda: _wanprov.api_key(),
+               "sand": lambda: _sandprov.api_key(),
                "agnes": _cfg_key}
     if not (_key_of.get(_dest) or _key_of["agnes"])():
         _hint = ("请点击左侧「服务商设置」填入 ComfyUI 服务地址。" if _dest == "comfyui"
@@ -620,6 +629,28 @@ def _submit_video(data):
         except Exception:
             pass
     return _out
+
+
+
+
+_VIDEO_SWITCH_KEYS = (
+    ("prompt_enhance", ("prompt_extend", "enhance_prompt")),
+    ("sound", ("audio", "generate_audio")),
+    ("dynamic_range", ("dynamic_range",)),
+)
+
+
+def _video_switch_record(params=None):
+    
+    out = {}
+    src = params if isinstance(params, dict) else {}
+    for canon, srcs in _VIDEO_SWITCH_KEYS:
+        for k in srcs:
+            v = src.get(k)
+            if v is not None:
+                out[canon] = v
+                break
+    return out
 
 
 def _submit_video_to_ark(data):
@@ -675,7 +706,7 @@ def _submit_video_to_ark(data):
             "aspect_ratio": payload.get("ratio"),
             "size": payload.get("resolution"),
             "seed": payload.get("seed"),
-        }, **_video_ref_media(data)),
+        }, **_video_ref_media(data), **_video_switch_record(payload)),
         "assets": data.get("assets") or [],
         "created_at": time.time(),
         "video_url": None,
@@ -744,7 +775,9 @@ def _submit_video_to_wan(data):
             "aspect_ratio": (payload.get("parameters") or {}).get("ratio"),
             "size": (payload.get("parameters") or {}).get("resolution"),
             "seed": (payload.get("parameters") or {}).get("seed"),
-        }, **_video_ref_media(data)),
+        }, **_video_ref_media(data),
+
+            **_video_switch_record(payload.get("parameters"))),
         "assets": data.get("assets") or [],
         "created_at": time.time(),
         "video_url": None,
@@ -754,6 +787,74 @@ def _submit_video_to_wan(data):
     rows.insert(0, record)
     _save_history(rows)
     return {"video_id": video_id, "rid": rid, "raw": body, "upstream": "wan"}, 200
+
+
+def _submit_video_to_sand(data):
+    
+
+    model = str(data.get("model") or "").strip() or (_sandprov.video_models()[0])
+    payload, err = _sandprov.to_sand_video_payload(
+        {**data, "model": model}, b64_fn=_to_b64_if_local, asset_fn=_sandprov.upload_asset)
+    if err:
+        return {"error": err}, 400
+
+    try:
+        resp = requests.post(
+            _sandprov.create_url(),
+            json=payload,
+            headers={"Authorization": f"Bearer {_sandprov.api_key()}",
+                     "Content-Type": "application/json"},
+            timeout=(60, 3600),
+        )
+    except requests.RequestException as e:
+        return {"error": f"请求 Sand AI API 失败：{e}"}, 502
+    if resp.status_code != 200:
+        try:
+            _e = resp.json().get("error")
+            _code = (_e.get("code") if isinstance(_e, dict) else "") or ""
+            msg = (_e.get("message") if isinstance(_e, dict) else _e) or resp.text[:160]
+        except Exception:
+            _code, msg = "", resp.text[:160]
+        if _code == "InsufficientBalance":
+            msg = "账户余额不足，请先到 Sand AI 平台充值后重试（实时 API 0.5 元/秒）。"
+        elif _code == "RateLimitExceeded":
+            msg = "请求过于频繁（每组织默认 20 次/分，同时在线任务最多 5 个），请稍后重试。"
+        elif _code in ("AuthenticationError", "AccessDenied"):
+            msg = "API Key 无效或已被拒绝（请检查密钥是否启用、与所属组织是否一致）。"
+        return {"error": f"Sand AI 拒绝请求（{resp.status_code}）：{msg}"}, resp.status_code
+    try:
+        body = resp.json()
+    except Exception:
+        return {"error": f"无法解析 Sand AI 响应：{resp.text[:160]}"}, 502
+    video_id = body.get("id") or body.get("task_id")
+    if not video_id:
+        return {"error": f"Sand AI 响应缺少任务 ID：{str(body)[:160]}"}, 502
+
+    rid = uuid.uuid4().hex[:12]
+    record = {
+        "id": rid,
+        "video_id": str(video_id),
+        "upstream": "sand",
+        "sessionId": data.get("sessionId"),
+        "origin_view": data.get("origin_view"),
+        "model": model,
+        "mode": data.get("mode", "text"),
+        "prompt": str(data.get("prompt") or ""),
+        "params": dict({
+            "seconds": payload.get("duration"),
+            "aspect_ratio": payload.get("ratio"),
+            "size": payload.get("resolution"),
+            "seed": payload.get("seed"),
+        }, **_video_ref_media(data), **_video_switch_record(payload)),
+        "assets": data.get("assets") or [],
+        "created_at": time.time(),
+        "video_url": None,
+        "status": "processing",
+    }
+    rows = _load_history()
+    rows.insert(0, record)
+    _save_history(rows)
+    return {"video_id": str(video_id), "rid": rid, "raw": body, "upstream": "sand"}, 200
 
 
 
@@ -1281,13 +1382,17 @@ def _image_pixel_size(url):
 _IMG_SUBMIT_DEDUP = {}
 _IMG_DEDUP_LOCK = _threading.Lock()
 _IMG_DEDUP_WINDOW = 8.0
-def _img_fingerprint(model, prompt, images, size, ratio, seed, session_id, upstream, lora=None, pe=None):
+def _img_fingerprint(model, prompt, images, size, ratio, seed, session_id, upstream, lora=None,
+                     prompt_enhance=None, image_format=None, background=None):
     import hashlib as _hl
 
 
 
+
+
     parts = [str(model), str(prompt), str(tuple(images or [])), str(size),
-             str(ratio), str(seed), str(session_id), str(upstream), str(lora), str(pe)]
+             str(ratio), str(seed), str(session_id), str(upstream), str(lora),
+             str(prompt_enhance), str(image_format), str(background)]
     return _hl.md5("|".join(parts).encode("utf-8")).hexdigest()
 
 
@@ -1486,9 +1591,49 @@ def _submit_image_task(data):
         payload["lora"] = bool(data.get("lora"))
 
 
+
+
+
+    try:
+        _pe_decl = ((_caps_of(model) if _caps_of else _imgen.caps_for(model, _prov)) or {}).get("prompt_enhance")
+    except Exception:
+        _pe_decl = None
+    _pe_sent = _caps_switch.value(_pe_decl, data.get("prompt_enhance")) if _pe_decl else None
     if use_comfyui:
-        _pe = str(data.get("pe") or "").strip()
-        payload["pe"] = "开" if _pe in ("开", "on", "true", "1") else "关"
+
+        payload["pe"] = "开" if (_pe_sent is True) else "关"
+        if _pe_decl is not None:
+            _pe_sent = bool(_pe_sent)
+    elif _pe_sent is not None:
+
+
+        payload["prompt_enhance"] = _pe_sent
+
+
+
+    _img_sw = _caps_switch.resolve(
+        ((_caps_of(model) if _caps_of else None) or _imgen.caps_for(model, _prov) or {}),
+        {"image_format": data.get("image_format", data.get("output_format")),
+         "background": data.get("background")})
+    _fmt_sent = _img_sw.get("image_format")
+    _bg_sent = _img_sw.get("background")
+
+
+
+    if _bg_sent == "transparent" and use_ark:
+        _bg_decl = (_imgen.caps_for(model, "ark") or {}).get("background")
+        if isinstance(_bg_decl, dict) and _bg_decl.get("alpha_edit_only"):
+            if not images:
+                return {"error": "Seedream 5.0 的透明背景仅支持图生图（官方限制）：请上传 1 张带透明通道的 PNG 作参考图，或把「透明背景」改为「不透明」。"
+                                 "（文生图透明背景请改用 Seedream 5.5）"}, 400
+            if len(images) != 1:
+                return {"error": "Seedream 5.0 的透明背景只支持 1 张参考图（官方限制，且该图须为带透明通道的 PNG）："
+                                 "本次传了 %d 张，请减为 1 张或把「透明背景」改为「不透明」。" % len(images)}, 400
+    if _fmt_sent is not None:
+
+        payload["image_format"] = _fmt_sent
+    if _bg_sent is not None:
+        payload["background"] = _bg_sent
 
 
     extra = {"response_format": "url"}
@@ -1568,8 +1713,14 @@ def _submit_image_task(data):
         _user_params["loras"] = _sent_loras
 
 
-    if use_comfyui and payload.get("pe"):
-        _user_params["pe"] = payload["pe"]
+    if _pe_sent is not None:
+        _user_params["prompt_enhance"] = _pe_sent
+
+
+    if _fmt_sent is not None:
+        _user_params["image_format"] = _fmt_sent
+    if _bg_sent is not None:
+        _user_params["background"] = _bg_sent
     _user_params = {k: v for k, v in _user_params.items() if v not in (None, "", [])}
 
 
@@ -1579,7 +1730,8 @@ def _submit_image_task(data):
 
                            data.get("lora"),
 
-                           payload.get("pe"))
+
+                           _pe_sent, _fmt_sent, _bg_sent)
     with _IMG_DEDUP_LOCK:
         _now = time.time()
         _dup = _IMG_SUBMIT_DEDUP.get(_fp)
@@ -2575,12 +2727,13 @@ def _img_apply_exclusive(chosen):
 def _video_apply_exclusive(chosen):
     
     key = str(chosen or "").strip().lower()
-    if key not in ("agnes", "ark", "wan", "comfyui"):
+    if key not in ("agnes", "ark", "wan", "comfyui", "sand"):
         raise ValueError("未知的视频服务商：%r" % chosen)
     _provider.set_choice("video", key)
     _xgprov.save({"video_enabled": key == "comfyui"})
     _arkprov.save({"video_enabled": key == "ark"})
     _wanprov.save({"video_enabled": key == "wan"})
+    _sandprov.save({"video_enabled": key == "sand"})
     return key
 
 
@@ -7419,6 +7572,37 @@ def _wan_video_status(video_id, model_name):
     return jsonify({"status": status, "video_url": video_url, "error": err_msg, "raw": body})
 
 
+def _sand_video_status(video_id, model_name):
+    
+    key = _sandprov.api_key()
+    if not key:
+        return jsonify({"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（当前任务状态无法查询）。"}), 502
+    try:
+        resp = requests.get(_sandprov.task_url(video_id),
+                            headers={"Authorization": f"Bearer {key}"},
+                            timeout=(10, 30))
+    except requests.RequestException as e:
+        return jsonify({"error": f"查询失败：{e}"}), 502
+    try:
+        body = resp.json()
+    except Exception:
+        return jsonify({"error": f"无法解析查询结果：{resp.text[:160]}"}), 502
+    if resp.status_code == 404:
+        return jsonify({"status": "failed", "video_url": None,
+                        "error": "Sand AI 任务不存在或已被清理。", "raw": body})
+    if resp.status_code != 200:
+        try:
+            _e = body.get("error")
+            msg = (_e.get("message") if isinstance(_e, dict) else _e) or resp.text[:160]
+        except Exception:
+            msg = resp.text[:160]
+        return jsonify({"error": f"Sand AI 查询失败（{resp.status_code}）：{msg}"}), resp.status_code
+    status, video_url, err_msg = _sandprov.parse_status(body)
+    if status == "completed" and video_url:
+        video_url = _finalize_video_result(video_id, video_url, model_name, prefix="sand")
+    return jsonify({"status": status, "video_url": video_url, "error": err_msg, "raw": body})
+
+
 @app.route("/api/status")
 def api_status():
     video_id = request.args.get("video_id")
@@ -7445,6 +7629,12 @@ def api_status():
     if _wanprov.is_video_model(model_name) or (
             (_find_history_by_video_id(video_id) or {}).get("upstream") == "wan"):
         return _wan_video_status(video_id, model_name)
+
+
+
+    if _sandprov.is_video_model(model_name) or (
+            (_find_history_by_video_id(video_id) or {}).get("upstream") == "sand"):
+        return _sand_video_status(video_id, model_name)
 
     try:
         resp = _AGNES_SESSION.get(
@@ -8806,6 +8996,7 @@ def api_ark_provider_save():
         _provider.set_choice("video", "ark")
         _xgprov.save({"video_enabled": False})
         _wanprov.save({"video_enabled": False})
+        _sandprov.save({"video_enabled": False})
         snap = _arkprov.config_snapshot(masked=True)
     return jsonify({"ok": True, "config": snap})
 
@@ -8847,6 +9038,7 @@ def api_wan_provider_save():
         _provider.set_choice("video", "wan")
         _xgprov.save({"video_enabled": False})
         _arkprov.save({"video_enabled": False})
+        _sandprov.save({"video_enabled": False})
         snap = _wanprov.config_snapshot(masked=True)
     if data.get("enabled"):
         _img_apply_exclusive("wan")
@@ -8876,6 +9068,42 @@ def api_wan_provider_test():
         api_key_=draft_key or None,
         workspace_id=(data.get("workspace_id") or "").strip() or None,
         region=(data.get("region") or "").strip() or None,
+    )
+    return jsonify(result)
+
+
+
+
+
+@app.route("/api/sand/provider", methods=["GET"])
+def api_sand_provider_get():
+    return jsonify(_sandprov.config_snapshot(masked=True))
+
+
+@app.route("/api/sand/provider", methods=["POST"])
+def api_sand_provider_save():
+    
+    data = request.get_json(silent=True) or {}
+    try:
+        snap = _sandprov.save(data)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if data.get("video_enabled"):
+        _video_apply_exclusive("sand")
+        snap = _sandprov.config_snapshot(masked=True)
+    return jsonify({"ok": True, "config": snap})
+
+
+@app.route("/api/sand/provider/test", methods=["POST"])
+def api_sand_provider_test():
+    
+    data = request.get_json(silent=True) or {}
+    draft_key = (data.get("api_key") or "").strip()
+    if draft_key and "…" in draft_key:
+        draft_key = ""
+    result = _sandprov.test_connection(
+        base_url=(data.get("base_url") or "").strip() or None,
+        api_key_=draft_key or None,
     )
     return jsonify(result)
 

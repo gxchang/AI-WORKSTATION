@@ -2054,6 +2054,9 @@ def image_limits(model=None):
         "max_ref_images": 16,
         "seed": True,
         "can_t2i": True, "can_edit": True,
+
+
+        "prompt_enhance": {"label": "提示词增强", "param": "pe", "type": "bool", "default": False},
     }
 
 

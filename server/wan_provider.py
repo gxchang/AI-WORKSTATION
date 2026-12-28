@@ -11,6 +11,11 @@ try:
 except ImportError:
     import ark_provider as _ark
 
+try:
+    from . import caps_switch as _caps_switch
+except ImportError:
+    import caps_switch as _caps_switch
+
 
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,7 +32,8 @@ DEFAULTS = {
     "region": "cn-beijing",
     "base_url": "",
     "uploads_url": "",
-    "video_models": ["happywan", "happywan-prime", "wan3.0-video", "wan3.0-video-prime"],
+    "video_models": ["happywan", "happywan-prime", "happywan-prime-us",
+                     "wan3.0-video", "wan3.0-video-prime"],
 
     "image_models": ["qwen-image-3.0-pro", "qwen-image-3.0",
                      "qwen-image-2.1-pro", "qwen-image-2.1-turbo"],
@@ -106,7 +112,9 @@ VIDEO_MODEL_LIMITS = {
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
                         "audio": "reference_audio"},
-        "fixed_params": {"audio": True},
+
+
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": True},
         "optional_params": (),
         "keyframe_exclusive": True,
         "note": "官方最长 45s、默认 24fps；参考图≤50 / 参考视频≤10 / 参考音频≤10（共≤70）；"
@@ -114,13 +122,17 @@ VIDEO_MODEL_LIMITS = {
     },
     "happywan-prime": {
         "label": "HappyWan 优速版",
-        "sizes": ["480p", "720p", "1080p"],
+
+
+        "sizes": ["480p", "720p", "1080p", "4k"],
         "min_seconds": 2, "max_seconds": 45,
         "max_images": 50, "max_audios": 10, "max_videos": 10, "allow_video": True,
         "submit_gap_base": 15,
-        "resolutions": ("480P", "720P", "1080P"), "default_resolution": "1080P",
-        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
-        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "resolutions": ("480P", "720P", "1080P", "4K"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "UHD", "DCI"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "UHD", "DCI"),
+
+        "ratio_only_at": {"UHD": "4k", "DCI": "4k"},
         "default_aspect_ratio": "adaptive",
         "ratio_text_mode": "adaptive", "default_text_ratio": None,
         "modes": ("reference", "keyframe", "edit", "extend"),
@@ -132,11 +144,56 @@ VIDEO_MODEL_LIMITS = {
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
                         "audio": "reference_audio"},
-        "fixed_params": {"audio": True},
+
+
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": True},
+        "dynamic_range": {"label": "动态范围", "param": "dynamic_range", "type": "enum",
+                          "values": ("sdr", "hdr"),
+                          "labels": {"sdr": "SDR", "hdr": "HDR"},
+                          "default": "sdr", "only_at": {"hdr": "4k"}},
         "optional_params": (),
         "keyframe_exclusive": True,
         "note": "优速版：官方标注「任务完成速度更快，能力对齐标准版」；价格/速度差异待核；"
-                "最长 45s；参考图≤50 / 视频≤10 / 音频≤10；编辑/延长强制比例自适应；模型/Endpoint/Key 须同地域",
+                "最长 45s；4K 仅本档（UHD/DCI 画幅与 HDR 动态范围也仅 4K 可用）；"
+                "参考图≤50 / 视频≤10 / 音频≤10；编辑/延长强制比例自适应；模型/Endpoint/Key 须同地域",
+    },
+
+
+
+    "happywan-prime-us": {
+        "label": "HappyWan 优速版（美国）",
+        "sizes": ["480p", "720p", "1080p", "4k"],
+        "min_seconds": 2, "max_seconds": 45,
+        "max_images": 50, "max_audios": 10, "max_videos": 10, "allow_video": True,
+        "submit_gap_base": 15,
+        "resolutions": ("480P", "720P", "1080P", "4K"), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "UHD", "DCI"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "UHD", "DCI"),
+        "ratio_only_at": {"UHD": "4k", "DCI": "4k"},
+        "default_aspect_ratio": "adaptive",
+        "ratio_text_mode": "adaptive", "default_text_ratio": None,
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"), "default_output_format": "mp4",
+        "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
+                        "image": "reference_image", "video": "reference_video",
+                        "audio": "reference_audio"},
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": True},
+        "dynamic_range": {"label": "动态范围", "param": "dynamic_range", "type": "enum",
+                          "values": ("sdr", "hdr"),
+                          "labels": {"sdr": "SDR", "hdr": "HDR"},
+                          "default": "sdr", "only_at": {"hdr": "4k"}},
+        "optional_params": (),
+        "keyframe_exclusive": True,
+
+
+
+        "only_region": "us-east-1",
+        "note": "美国地域专用 ID：能力同 HappyWan 优速版；模型 / Endpoint / Key 须**同在 US 地域**"
+                "（配的是国内地域会让上游报模型不存在 / 无权限）",
     },
     "wan3.0-video": {
         "label": "万相 3.0",
@@ -155,7 +212,11 @@ VIDEO_MODEL_LIMITS = {
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
                         "audio": "reference_audio"},
-        "fixed_params": {"audio": True, "prompt_extend": False},
+
+
+        "prompt_enhance": {"label": "提示词增强", "param": "prompt_extend",
+                           "type": "bool", "default": True},
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": True},
         "optional_params": ("seed",),
         "keyframe_exclusive": True,
         "note": "时长 2~30s；参考图≤10 / 参考视频≤5 / 参考音频≤5；成片 24h 有效自动转存",
@@ -175,7 +236,9 @@ VIDEO_MODEL_LIMITS = {
         "media_types": {"first_frame": "first_frame", "last_frame": "last_frame",
                         "image": "reference_image", "video": "reference_video",
                         "audio": "reference_audio"},
-        "fixed_params": {"audio": True, "prompt_extend": False},
+        "prompt_enhance": {"label": "提示词增强", "param": "prompt_extend",
+                           "type": "bool", "default": True},
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": True},
         "optional_params": ("seed",),
         "keyframe_exclusive": True,
         "note": "高速版：官方标注「能力对齐标准版，端到端速度显著提升」；价格/速度差异待核",
@@ -271,7 +334,9 @@ VIDEO_MODEL_LIMITS = {
         "media_types": {"first_frame": "image_url", "image": "image_url",
                         "video": "video_url", "audio": "audio_url"},
         "images_as_oss": True,
-        "fixed_params": {"audio": True},
+
+
+        "sound": {"label": "声音", "param": "audio", "type": "bool", "default": False},
         "optional_params": ("seed",),
         "keyframe_exclusive": True,
         "note": "官方仅 cn-beijing；一个入口按模式路由三个官方模型（文生 -t2v / 首帧 -it2v / 参考 -r2v）；"
@@ -534,15 +599,43 @@ def video_ready():
     return video_enabled() and bool(api_key())
 
 
+def endpoint_region():
+    
+    b = _norm_url(get("base_url"))
+    if b:
+        host = b.split("://", 1)[-1].split("/", 1)[0].strip().lower()
+        for rg, lg in _LEGACY_HOSTS.items():
+            if host == lg:
+                return rg
+        m = _MAAS_HOST_RE.match(host)
+        if m:
+            return m.group(1).lower()
+        return ""
+    return str(get("region") or "").strip().lower() or DEFAULTS["region"]
+
+
+def model_region_ok(model):
+    
+    lim = VIDEO_MODEL_LIMITS.get(str(model or "").strip()) or {}
+    need = str(lim.get("only_region") or "").strip().lower()
+    if not need:
+        return True
+    have = endpoint_region()
+    return (not have) or have == need
+
+
 def video_models():
     
-    declared = list(VIDEO_MODEL_LIMITS)
-    custom = [m for m in (get("video_models") or []) if m and m not in declared]
+    declared = [m for m in VIDEO_MODEL_LIMITS if model_region_ok(m)]
+    custom = [m for m in (get("video_models") or [])
+              if m and m not in VIDEO_MODEL_LIMITS]
     return declared + custom
 
 
 def is_video_model(model):
-    return str(model or "").strip() in set(video_models())
+    
+    m = str(model or "").strip()
+    return m in VIDEO_MODEL_LIMITS or m in (get("video_models") or [])
 
 
 def video_limits(model):
@@ -933,6 +1026,14 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     label = str(lim.get("label") or "该百炼视频模型")
 
 
+    _need_rg = str(lim.get("only_region") or "").strip().lower()
+    if _need_rg and not model_region_ok(model):
+        _rg_cn = "美国" if _need_rg == "us-east-1" else _need_rg
+        return None, ("%s仅%s地域（%s）可用：当前百炼接入地域为 %s —— 请到「服务商设置 → 阿里云百炼」"
+                      "把地域（有覆盖接口地址的话也一并）与密钥切到该地域后重试。"
+                      % (label, _rg_cn, _need_rg, endpoint_region() or "未识别"))
+
+
 
     _mode_models = lim.get("mode_models") or {}
     if _mode_models:
@@ -1061,9 +1162,27 @@ def to_wan_video_payload(data, b64_fn=None, oss_fn=None):
     res = str(data.get("size") or "").upper()
     if res and (not resolutions or res in resolutions):
         params["resolution"] = res
+    res = str(params["resolution"] or "")
+
+
+
+
+
+    for _ck in ("prompt_enhance", "sound", "dynamic_range"):
+        _decl = lim.get(_ck)
+        if not isinstance(_decl, dict):
+            continue
+        _v = _caps_switch.value(_decl, data.get(_ck), size=res)
+        if _v is not None:
+            params[str(_decl.get("param") or _ck)] = _v
 
     ratio = str(data.get("aspect_ratio") or "").strip()
     ratios = tuple(lim.get("ratios") or ())
+
+
+    _only = lim.get("ratio_only_at") or {}
+    if ratio in _only and str(_only.get(ratio) or "").upper() != res:
+        ratio = ""
 
     if ratio not in ratios:
         ratio = ""

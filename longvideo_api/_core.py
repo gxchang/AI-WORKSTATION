@@ -1395,6 +1395,17 @@ def _is_wan_model(model):
     except Exception:
         return False
 
+
+def _is_sand_model(model):
+    
+    if not model:
+        return False
+    try:
+        import server.sand_provider as _sand
+        return _sand.is_video_model(model)
+    except Exception:
+        return False
+
 _ALLOWED_ASPECTS = ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9")
 
 
@@ -1408,7 +1419,7 @@ def _allowed_resolutions(model):
     try:
         from server.video_caps import model_limits as _ml
         lim = _ml(model) or {}
-        if isinstance(lim.get("sizes"), list) and lim["sizes"]:
+        if isinstance(lim.get("sizes"), (list, tuple)) and lim["sizes"]:
             return list(lim["sizes"])
     except Exception:
         pass
@@ -1417,14 +1428,22 @@ def _allowed_resolutions(model):
     return _ALLOWED_RESOLUTIONS_ALL
 
 
-def _allowed_aspects(model):
+def _allowed_aspects(model, resolution=None):
     
     try:
         from server.video_caps import model_limits as _ml
         lim = _ml(model) or {}
         for _k in ("ratios", "aspect_ratios"):
             v = lim.get(_k)
-            if isinstance(v, list) and v:
+            if isinstance(v, (list, tuple)) and v:
+                only = lim.get("ratio_only_at") or {}
+                if isinstance(only, dict) and only and resolution:
+                    _rsv = str(resolution).strip().lower()
+                    _f = [a for a in v
+                          if not str(only.get(a) or "").strip().lower()
+                          or str(only.get(a) or "").strip().lower() == _rsv]
+                    if _f:
+                        return list(_f)
                 return list(v)
     except Exception:
         pass
@@ -1437,13 +1456,27 @@ def _norm_gen_params(raw):
         raw = {}
     _pool = _allowed_models()
     _stored_model = str(raw.get("model") or "").strip()
-    model = _stored_model if _stored_model in _pool else (_pool[0] if _pool else "agnes-video-2.5-flash")
-    _ars = _allowed_aspects(model)
+
+
+
+    _model_kept = bool(_stored_model) and _stored_model in _pool
+    model = _stored_model if _model_kept else (_pool[0] if _pool else "agnes-video-2.5-flash")
     _res = _allowed_resolutions(model)
+    _rsv = raw.get("resolution") if raw.get("resolution") in _res else (_res[0] if _res else "720P")
+    _ars = _allowed_aspects(model, _rsv)
+
+
+    try:
+        from server.video_caps import model_limits as _ml
+        _ar_def = str((_ml(model) or {}).get("default_aspect_ratio") or "").strip()
+    except Exception:
+        _ar_def = ""
+    if _ar_def not in _ars:
+        _ar_def = "16:9" if "16:9" in _ars else (_ars[0] if _ars else "16:9")
     out = {
         "model": model,
-        "aspect_ratio": raw.get("aspect_ratio") if raw.get("aspect_ratio") in _ars else "16:9",
-        "resolution": raw.get("resolution") if raw.get("resolution") in _res else (_res[0] if _res else "720P"),
+        "aspect_ratio": raw.get("aspect_ratio") if raw.get("aspect_ratio") in _ars else _ar_def,
+        "resolution": _rsv,
     }
     if isinstance(raw.get("style"), str) and raw.get("style").strip():
         out["style"] = raw["style"].strip()[:40]
@@ -1455,6 +1488,31 @@ def _norm_gen_params(raw):
             out["seed"] = max(0, int(_seed))
         except (TypeError, ValueError):
             pass
+
+
+
+
+
+
+
+    _sw_keep = _model_kept
+    for _ck in (("prompt_enhance", "sound") if _sw_keep else ()):
+        if _ck not in raw or raw.get(_ck) is None:
+            continue
+        _v = raw.get(_ck)
+        if isinstance(_v, str):
+            _lv = _v.strip().lower()
+            if _lv in ("true", "1", "on", "开"):
+                _v = True
+            elif _lv in ("false", "0", "off", "关"):
+                _v = False
+            else:
+                continue
+        if isinstance(_v, bool):
+            out[_ck] = _v
+    _dr = raw.get("dynamic_range")
+    if _sw_keep and isinstance(_dr, str) and _dr.strip():
+        out["dynamic_range"] = _dr.strip().lower()[:16]
 
 
 
@@ -3175,7 +3233,8 @@ class _FakeResp:
         return self._b
 
 
-def _ark_create_video(images_urls, audio_urls, prompt, seconds, mode="reference", size="720P", model=None):
+def _ark_create_video(images_urls, audio_urls, prompt, seconds, mode="reference", size="720P", model=None,
+                      seed=None, prompt_enhance=None, sound=None, dynamic_range=None):
     
     try:
         import server.ark_provider as _ark
@@ -3183,6 +3242,8 @@ def _ark_create_video(images_urls, audio_urls, prompt, seconds, mode="reference"
         return _FakeResp(500, {"error": {"message": f"方舟模块不可用：{e}"}})
     payload, err = _ark.to_ark_video_payload(
         {"model": model, "prompt": prompt, "mode": mode, "seconds": seconds, "size": size,
+         "seed": seed, "prompt_enhance": prompt_enhance, "sound": sound,
+         "dynamic_range": dynamic_range,
          "images": images_urls or [], "audios": audio_urls or []},
         b64_fn=_local_to_b64)
     if err:
@@ -3230,7 +3291,8 @@ def _ark_poll_video(video_id, timeout=600):
 
 
 def _wan_create_video(images_urls, audio_urls, prompt, seconds, mode="reference",
-                      size="720P", aspect_ratio="16:9", model=None):
+                      size="720P", aspect_ratio="16:9", model=None,
+                      seed=None, prompt_enhance=None, sound=None, dynamic_range=None):
     
     try:
         import server.wan_provider as _wan
@@ -3241,6 +3303,8 @@ def _wan_create_video(images_urls, audio_urls, prompt, seconds, mode="reference"
         payload, err = _wan.to_wan_video_payload(
             {"model": mdl, "prompt": prompt, "mode": mode, "seconds": seconds,
              "size": size, "aspect_ratio": aspect_ratio,
+             "seed": seed, "prompt_enhance": prompt_enhance, "sound": sound,
+             "dynamic_range": dynamic_range,
              "images": images_urls or [], "audios": audio_urls or []},
             b64_fn=_local_to_b64,
             oss_fn=lambda u, kind: _wan.upload_material(
@@ -3291,14 +3355,83 @@ def _wan_poll_video(video_id, timeout=600, should_stop=None):
     return "timeout", None
 
 
-def _agnes_create_video(images_urls, audio_urls, prompt, seconds, attempt=0, mode="reference",
-                      size="720P", aspect_ratio="16:9", model=None):
+def _sand_create_video(images_urls, audio_urls, prompt, seconds, mode="reference",
+                       size="1080P", aspect_ratio="adaptive", model=None,
+                       seed=None, prompt_enhance=None, sound=None, dynamic_range=None):
     
+    try:
+        import server.sand_provider as _sand
+    except Exception as e:
+        return _FakeResp(500, {"error": {"message": f"Sand AI 模块不可用：{e}"}})
+    try:
+        payload, err = _sand.to_sand_video_payload(
+            {"model": model, "prompt": prompt, "mode": mode, "seconds": seconds,
+             "size": size, "aspect_ratio": aspect_ratio,
+             "seed": seed, "prompt_enhance": prompt_enhance, "sound": sound,
+             "dynamic_range": dynamic_range,
+             "images": images_urls or [], "audios": audio_urls or []},
+            b64_fn=_local_to_b64, asset_fn=_sand.upload_asset)
+    except Exception as e:
+        return _FakeResp(400, {"error": {"message": f"参考素材处理失败：{e}"}})
+    if err:
+        return _FakeResp(400, {"error": {"message": err}})
+    key = _sand.api_key() or ""
+    if not key:
+        return _FakeResp(401, {"error": {"message": "Sand AI 未配置访问密钥"}})
+    try:
+        return requests.post(
+            _sand.create_url(),
+            json=payload,
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            timeout=(60, 120),
+        )
+    except requests.RequestException as e:
+        return _FakeResp(503, {"error": {"message": f"请求 Sand AI 失败：{e}"}})
+
+
+def _sand_poll_video(video_id, timeout=600, should_stop=None):
+    
+    import server.sand_provider as _sand
+    key = _sand.api_key() or ""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if should_stop and should_stop():
+            return "cancelled", ""
+        try:
+            resp = requests.get(_sand.task_url(video_id),
+                                headers={"Authorization": f"Bearer {key}"},
+                                timeout=(10, 30))
+            body = resp.json()
+        except Exception:
+            time.sleep(10)
+            continue
+        status, url, _err = _sand.parse_status(body)
+        if status == "completed":
+            return ("completed", url) if url else ("failed", None)
+        if status == "failed":
+            return "failed", None
+        time.sleep(10)
+    return "timeout", None
+
+
+def _agnes_create_video(images_urls, audio_urls, prompt, seconds, attempt=0, mode="reference",
+                      size="720P", aspect_ratio="16:9", model=None,
+                      seed=None, prompt_enhance=None, sound=None, dynamic_range=None):
+    
+    if _is_sand_model(model):
+        return _sand_create_video(images_urls, audio_urls, prompt, seconds, mode=mode, size=size,
+                                  aspect_ratio=aspect_ratio, model=model,
+                                  seed=seed, prompt_enhance=prompt_enhance, sound=sound,
+                                  dynamic_range=dynamic_range)
     if _is_wan_model(model):
         return _wan_create_video(images_urls, audio_urls, prompt, seconds, mode=mode, size=size,
-                                 aspect_ratio=aspect_ratio, model=model)
+                                 aspect_ratio=aspect_ratio, model=model,
+                                 seed=seed, prompt_enhance=prompt_enhance, sound=sound,
+                                 dynamic_range=dynamic_range)
     if _is_ark_model(model):
-        return _ark_create_video(images_urls, audio_urls, prompt, seconds, mode=mode, size=size, model=model)
+        return _ark_create_video(images_urls, audio_urls, prompt, seconds, mode=mode, size=size, model=model,
+                                 seed=seed, prompt_enhance=prompt_enhance, sound=sound,
+                                 dynamic_range=dynamic_range)
     payload = {
         "model": model or _cfg_video_model(),
         "prompt": prompt,
@@ -3307,6 +3440,12 @@ def _agnes_create_video(images_urls, audio_urls, prompt, seconds, attempt=0, mod
         "size": size,
         "aspect_ratio": aspect_ratio,
     }
+
+    if seed not in (None, "") and str(seed).strip() not in ("-1",):
+        try:
+            payload["seed"] = int(seed)
+        except (TypeError, ValueError):
+            pass
     if mode == "reference":
         _img_cap, _aud_cap = _ref_caps(model)
         if images_urls:
@@ -3323,6 +3462,8 @@ def _agnes_create_video(images_urls, audio_urls, prompt, seconds, attempt=0, mod
 
 def _agnes_poll(video_id, timeout=600, model=None, should_stop=None):
     
+    if _is_sand_model(model):
+        return _sand_poll_video(video_id, timeout, should_stop=should_stop)
     if _is_wan_model(model):
         return _wan_poll_video(video_id, timeout, should_stop=should_stop)
     if _is_ark_model(model):
@@ -3528,6 +3669,20 @@ def _prov_meta(job_id, seg_no=None):
                 payload["selflift"] = gp["selflift"]
             if gp.get("seed") not in (None, ""):
                 payload["seed"] = gp["seed"]
+
+
+
+
+            try:
+                from server import caps_switch as _caps_sw
+                from server.video_caps import model_limits as _mlimits
+                _sw = _caps_sw.resolve(_mlimits(model) or {}, gp,
+                                       size=str(gp.get("resolution") or ""))
+                for _k in ("prompt_enhance", "sound", "dynamic_range"):
+                    if _sw.get(_k) is not None:
+                        payload[_k] = _sw[_k]
+            except Exception:
+                pass
 
             if seg_no is None:
 
@@ -3792,6 +3947,22 @@ def _h3_job_opts(job_id):
             "seed": gp.get("seed"), "vsr": vsr}
 
 
+def _job_sw_opts(job_id):
+    
+    try:
+        con = _db()
+        try:
+            row = con.execute("SELECT gen_params_json FROM lv_jobs WHERE id=?", (job_id,)).fetchone()
+        finally:
+            con.close()
+        if not row or not row["gen_params_json"]:
+            return {}
+        gp = _norm_gen_params(json.loads(row["gen_params_json"]) or {})
+    except Exception:
+        return {}
+    return {k: gp[k] for k in ("prompt_enhance", "sound", "dynamic_range") if k in gp}
+
+
 def _mirror_h3_job_cols(con, job_id, gen_params):
     
     if not job_id or not isinstance(gen_params, dict):
@@ -3997,6 +4168,9 @@ def _gen_segment(job_id, seg, prev_tail_b64):
             "seconds": seconds, "size": size, "aspect_ratio": aspect, "mode": mode,
             "refine": _rf, "face": _fc}
     _req.update(_h3_job_opts(job_id))
+
+
+    _req.update(_job_sw_opts(job_id))
 
     _set_seg_phase(job_id, seg["seg_no"], "submitting")
     for attempt in range(max_attempts):
@@ -6844,9 +7018,10 @@ def api_regen_segment(job_id, seg_no):
     _new_aspect = (data.get("aspect_ratio") or "").strip() if isinstance(data.get("aspect_ratio"), str) else ""
     _new_res = (data.get("resolution") or "").strip().lower() if isinstance(data.get("resolution"), str) else ""
 
+
     _rm = _job_video_model(job_id)
-    _new_aspect = _new_aspect if _new_aspect in _allowed_aspects(_rm) else _old_aspect
     _new_res = _new_res if _new_res in _allowed_resolutions(_rm) else _old_res.lower()
+    _new_aspect = _new_aspect if _new_aspect in _allowed_aspects(_rm, _new_res) else _old_aspect
     _param_changed = (_new_rf != _old_rf or _new_fc != _old_fc
                       or _new_aspect != _old_aspect or _new_res != _old_res.lower())
 

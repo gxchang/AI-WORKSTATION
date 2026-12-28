@@ -4,6 +4,7 @@ from . import provider as _provider
 from . import ark_provider as _arkprov
 from . import comfyui_provider as _xgprov
 from . import wan_provider as _wanprov
+from . import sand_provider as _sandprov
 
 
 def video_provider_state():
@@ -15,12 +16,14 @@ def video_provider_state():
         legacy.append("ark")
     winner = _provider.get_choice("video", legacy)
     labels = {"agnes": "Agnes", "ark": "火山方舟",
-              "wan": "阿里云百炼", "comfyui": "ComfyUI"}
+              "wan": "阿里云百炼", "comfyui": "ComfyUI",
+              "sand": "Sand AI"}
     keys = {
         "agnes": bool(_provider.get("api_key")),
         "ark": bool(_arkprov.get("api_key")),
         "wan": _wanprov.api_key(),
         "comfyui": bool(_xgprov.base_url()),
+        "sand": _sandprov.api_key(),
     }
     conflict = len(legacy) > 1
     return {
@@ -47,6 +50,9 @@ def video_provider_models():
     if st["winner"] == "wan":
         ms = list(_wanprov.video_models())
         return ms, {m: _wanprov.video_limits(m) for m in ms}
+    if st["winner"] == "sand":
+        ms = list(_sandprov.video_models())
+        return ms, {m: _sandprov.video_limits(m) for m in ms}
     return list(_provider.get("video_models") or ["agnes-video-2.5-flash", "agnes-video-2.5"]), {}
 
 
@@ -68,6 +74,11 @@ def model_limits(model):
     try:
         if _wanprov.is_video_model(m):
             return _wanprov.video_limits(m) or {}
+    except Exception:
+        pass
+    try:
+        if _sandprov.is_video_model(m):
+            return _sandprov.video_limits(m) or {}
     except Exception:
         pass
     from . import core as _core

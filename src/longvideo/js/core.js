@@ -190,6 +190,19 @@
                   <div class="arsec-h">视频分辨率</div>
                   <div class="arsec-sizes"></div>
                 </div>
+                
+                <div class="arsec-sec" id="lvArSw_dynamic_range" hidden>
+                  <div class="arsec-h">动态范围</div>
+                  <div class="arsec-formats" data-swkey="dynamic_range"></div>
+                </div>
+                <div class="arsec-sec" id="lvArSw_prompt_enhance" hidden>
+                  <div class="arsec-h">提示词增强</div>
+                  <div class="arsec-formats" data-swkey="prompt_enhance"></div>
+                </div>
+                <div class="arsec-sec" id="lvArSw_sound" hidden>
+                  <div class="arsec-h">声音</div>
+                  <div class="arsec-formats" data-swkey="sound"></div>
+                </div>
                 <div class="arsec-sec">
                   <div class="arsec-h">种子（可选）</div>
                   <div class="arsec-seed">
@@ -706,7 +719,13 @@
       
       const st = lv.jobStatus || "draft";
       
-      if (j.gen_params) { lv.opts = Object.assign(lv.opts, j.gen_params); _syncOptsToUI(); }
+      
+      
+      if (j.gen_params) {
+        delete lv.opts.prompt_enhance; delete lv.opts.sound; delete lv.opts.dynamic_range;
+        lv.opts = Object.assign(lv.opts, j.gen_params);
+        _syncOptsToUI();
+      }
       
       
       lv.assets = Array.isArray(j.assets) ? j.assets : [];
@@ -1361,6 +1380,8 @@
       ? window.__lvProvider.videoModels : [];
     if (!pool.length) return;
     lv.opts.model = pool[0];
+    
+    delete lv.opts.prompt_enhance; delete lv.opts.sound; delete lv.opts.dynamic_range;
     if (typeof _syncOptsToUI === "function") _syncOptsToUI();
   }
   async function newTask() {

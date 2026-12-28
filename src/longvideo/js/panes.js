@@ -874,6 +874,49 @@
     });
   }
   
+  const LV_SW_KEYS = ["dynamic_range", "prompt_enhance", "sound"];
+  function _lvCapLim(model) {
+    return (typeof MODEL_LIMITS !== "undefined" && MODEL_LIMITS && MODEL_LIMITS[model]) || {};
+  }
+  function _lvSwDecl(model, k) {
+    if (typeof capSwDecl !== "function") return null;
+    return capSwDecl(_lvCapLim(model), k);
+  }
+  function _lvSwEff(model, k) {
+    const d = _lvSwDecl(model, k);
+    if (!d) return undefined;
+    const raw = (lv.opts || {})[k];
+    return capSwValid(d, raw) ? raw : capSwDefault(d);
+  }
+  function _renderArResSwitches() {
+    const panel = ARRES.panel;
+    if (!panel || typeof capSwDecl !== "function") return;   
+    const model = (lv.opts && lv.opts.model) || (lvOptModel && lvOptModel.value) || "";
+    const szNow = String((lv.opts && lv.opts.resolution) || (lvOptRes && lvOptRes.value) || "").toLowerCase();
+    LV_SW_KEYS.forEach((k) => {
+      const sec = panel.querySelector("#lvArSw_" + k);
+      const box = sec && sec.querySelector(".arsec-formats");
+      if (!sec || !box) return;
+      const d = _lvSwDecl(model, k);
+      sec.hidden = !d;
+      if (!d) return;
+      const h = sec.querySelector(".arsec-h");
+      if (h && d.label) h.textContent = d.label;
+      const isEnum = String(d.type || "bool") === "enum";
+      const opts = isEnum ? (d.values || []).map(String) : [true, false];
+      const cur = _lvSwEff(model, k);
+      const onlyAt = d.only_at || {};
+      box.innerHTML = opts.map((v) => {
+        const on = String(cur) === String(v);
+        
+        const need = isEnum ? String(onlyAt[String(v)] || "").trim().toLowerCase() : "";
+        const dis = !!(need && szNow && need !== szNow);
+        return `<div class="fmt${on ? " on" : ""}${dis ? " locked" : ""}" data-v="${esc(String(v))}">`
+             + `${esc(capSwText(v, d))}</div>`;
+      }).join("");
+    });
+  }
+  
   function _renderArResSizes() {
     if (!ARRES.sizes) return;
     const box = ARRES.sizes;
@@ -1009,9 +1052,24 @@
         saveDraft();
       });
     }
+    
+    panel.addEventListener("click", (e) => {
+      const it = e.target && e.target.closest && e.target.closest(".arsec-formats .fmt");
+      if (!it) return;
+      e.stopPropagation();
+      if (it.classList.contains("locked")) return;
+      const box = it.closest(".arsec-formats");
+      const k = box && box.getAttribute("data-swkey");
+      if (!k || LV_SW_KEYS.indexOf(k) < 0) return;
+      const raw = it.getAttribute("data-v");
+      lv.opts[k] = (raw === "true") ? true : (raw === "false" ? false : raw);
+      _renderArResSwitches();
+      saveDraft();
+    });
     _renderArResAspects();
     _renderArResSizes();
     _syncArResSeed();
+    _renderArResSwitches();
   }
   
   function _syncArResSeed() {
@@ -1042,6 +1100,16 @@
       }
     }
     if (!list) return;                          
+    
+    const _only = (lim && lim.ratio_only_at) || {};
+    const _szNow = String((lv.opts && lv.opts.resolution) || (lvOptRes && lvOptRes.value) || "").toLowerCase();
+    if (Object.keys(_only).length && _szNow) {
+      const _f = list.filter((a) => {
+        const need = String(_only[a] || "").trim().toLowerCase();
+        return !need || need === _szNow;
+      });
+      if (_f.length) list = _f;
+    }
     const want = (lv.opts && lv.opts.aspect_ratio) || lim.default_aspect_ratio || "16:9";
     const pick = list.indexOf(want) >= 0 ? want
                : (list.indexOf(lim.default_aspect_ratio) >= 0 ? lim.default_aspect_ratio : list[0]);
@@ -1088,17 +1156,25 @@
       _modelMismatch = stored;                 
       lv.opts.model = synced;
       lvOptModel.value = synced;
+      
+      
+      delete lv.opts.prompt_enhance;
+      delete lv.opts.sound;
+      delete lv.opts.dynamic_range;
       _warnModelSync(stored);
     } else {
       _modelMismatch = "";
       if (!stored && pool.length) { lv.opts.model = pool[0]; lvOptModel.value = pool[0]; }
       else if (stored && pool.includes(stored)) lvOptModel.value = stored;
     }
+    
+    _syncResOptions(lv.opts.model);   
+    lvOptRes.value = lv.opts.resolution || (lvOptRes.options[0] && lvOptRes.options[0].value) || "";
     _syncAspectOptions(lv.opts.model);  
     lvOptAspect.value = lv.opts.aspect_ratio || "16:9";
-    _syncResOptions(lv.opts.model);   
     _segRefresh("lvSegModel");
     _renderArResAspects();            
+    _renderArResSwitches();           
     _syncArResTx();
     _syncArResSeed();                 
     _syncH3JobVis();                  
@@ -1129,6 +1205,13 @@
       vsr: _prev.vsr,
       
       seed: _prev.seed,
+      
+      
+      
+      
+      prompt_enhance: modelChanged ? undefined : _prev.prompt_enhance,
+      sound: modelChanged ? undefined : _prev.sound,
+      dynamic_range: modelChanged ? undefined : _prev.dynamic_range,
       selflift: _prev.selflift,
     };
   }
@@ -1165,13 +1248,26 @@
   [lvOptModel, lvOptAspect, lvOptRes].forEach((el) => {
     el.addEventListener("change", async () => {
       const isModel = el === lvOptModel;
+      const isRes = el === lvOptRes;
       _readOptsFromUI(isModel);
       if (isModel) {
         _modelMismatch = "";             
         _modelMismatchShown = "";
-        _syncAspectOptions(lv.opts.model);  
         _syncResOptions(lv.opts.model);  
+        lvOptRes.value = lv.opts.resolution || (lvOptRes.options[0] && lvOptRes.options[0].value) || "";
+        _syncAspectOptions(lv.opts.model);  
+        lvOptAspect.value = lv.opts.aspect_ratio || "16:9";
+        _renderArResAspects();
+        _renderArResSwitches();          
+        _syncArResTx();
         await _checkModelSwitch();       
+      } else if (isRes) {
+        
+        _syncAspectOptions(lv.opts.model);
+        lvOptAspect.value = lv.opts.aspect_ratio || "16:9";
+        _renderArResAspects();
+        _renderArResSwitches();
+        _syncArResTx();
       }
       saveState(); saveDraft();
     });
