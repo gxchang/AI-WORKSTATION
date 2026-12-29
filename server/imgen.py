@@ -535,7 +535,15 @@ IMAGE_PROVIDERS = (
 
 
 
-    {"key": "wan", "label": _pn.name_of("wan"), "patch_mask": False},
+
+
+
+
+
+
+
+
+    {"key": "wan", "label": _pn.name_of("wan"), "patch_mask": True},
 
 
 
