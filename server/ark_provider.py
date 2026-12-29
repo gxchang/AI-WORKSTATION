@@ -43,7 +43,9 @@ DEFAULTS = {
 
 
 
-    "video_models": ["doubao-seedance-2-6-261215", "doubao-seedance-2-5-flash-261115",
+
+    "video_models": ["doubao-seedance-2-6-261215", "doubao-seedance-2-6-flash-261215",
+                     "doubao-seedance-2-5-flash-261115",
                      "doubao-seedance-2-5-260628", "doubao-seedance-2-0-260128",
                      "doubao-seedance-2-0-fast-260128", "doubao-seedance-2-0-mini-260615"],
 }
@@ -397,6 +399,34 @@ VIDEO_MODEL_LIMITS = {
         "default_aspect_ratio": "adaptive",
 
 
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
+    },
+
+
+
+
+
+
+
+
+
+
+    "doubao-seedance-2-6-flash-261215": {
+        "label": "豆包 Seedance 2.6 Flash",
+        "sizes": ["480p", "720p", "1080p"],
+        "min_seconds": 4, "max_seconds": 30,
+        "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
+        "submit_gap_base": 10,
+        "note": "时长 4~30s；480p/720p/1080p（不支持 4K）；参考图≤10 / 参考音频≤5 / 参考视频≤5（合计≤20）；不支持样片模式；成片 24h 有效自动转存",
+        "modes": ("reference", "keyframe", "edit", "extend"),
+        "reference_task_types": {"edit": "edit", "extend": "extend"},
+        "adaptive_forced_modes": ("edit", "extend"),
+        "smart_duration_forced_modes": ("edit",),
+        "smart_duration_supported": True,
+        "output_formats": ("mp4", "mov"),
+        "default_output_format": "mp4",
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
         "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
     },
     "doubao-seedance-2-5-260628": {

@@ -10,6 +10,12 @@ except ImportError:
     import caps_switch as _caps_switch
 
 
+try:
+    from . import provider_names as _pn
+except ImportError:
+    import provider_names as _pn
+
+
 PIXEL_TIERS = {"1K": 1048576, "1.5K": 2359296, "2K": 4194304,
                "3K": 9437184, "4K": 16777216}
 
@@ -302,7 +308,8 @@ FALLBACK_CAPS = {
 
 
 
-_MODEL_PREFIX_PROVIDER = (("comfyui-", "comfyui"), ("Qwen/", "ms"), ("qwen-image-", "wan"))
+_MODEL_PREFIX_PROVIDER = (("comfyui-", "comfyui"), ("Qwen/", "ms"), ("qwen-image-", "wan"),
+                          ("agnes-image-", "agnes"))
 
 MODEL_PROVIDER = {}
 for _m in CAPS:
@@ -310,12 +317,20 @@ for _m in CAPS:
                                if _m.startswith(pre)), "ark")
 
 
-def _provider_of_model(model):
+def provider_of_model(model, default=""):
     
     m = str(model or "").strip()
     if m in MODEL_PROVIDER:
         return MODEL_PROVIDER[m]
-    return next((p for pre, p in _MODEL_PREFIX_PROVIDER if m.startswith(pre)), "ark")
+    for pre, p in _MODEL_PREFIX_PROVIDER:
+        if m.startswith(pre):
+            return p
+    return str(default or "")
+
+
+def _provider_of_model(model):
+    
+    return provider_of_model(model) or "ark"
 
 
 
@@ -515,23 +530,26 @@ AGNES_ENDPOINT = "/images/generations"
 
 
 IMAGE_PROVIDERS = (
-    {"key": "ark", "label": "豆包 Seedream（火山方舟）", "patch_mask": True},
-    {"key": "ms", "label": "魔搭 ModelScope", "patch_mask": True},
+    {"key": "ark", "label": _pn.name_of("ark"), "patch_mask": True},
+    {"key": "ms", "label": _pn.name_of("ms"), "patch_mask": True},
 
 
 
-    {"key": "wan", "label": "阿里云百炼 · 千问图像", "patch_mask": False},
+    {"key": "wan", "label": _pn.name_of("wan"), "patch_mask": False},
 
 
 
-    {"key": "agnes", "label": "Agnes", "patch_mask": False},
+    {"key": "agnes", "label": _pn.name_of("agnes"), "patch_mask": False},
 
 
 
 
-    {"key": "comfyui", "label": "自建 ComfyUI · Qwen 图片", "patch_mask": True},
+    {"key": "comfyui", "label": _pn.name_of("comfyui"), "patch_mask": True},
 )
 IMAGE_PROVIDER_ORDER = tuple(p["key"] for p in IMAGE_PROVIDERS)
+
+
+
 IMAGE_PROVIDER_LABELS = {p["key"]: p["label"] for p in IMAGE_PROVIDERS}
 
 IMAGE_PROVIDER_HOSTS = tuple(k for k in IMAGE_PROVIDER_ORDER if k != "agnes")
@@ -560,12 +578,12 @@ def resolve_image_provider(enabled, ready, selected=None):
         sel = en[0] if en else "ms"
     rd = {k: bool((ready or {}).get(k)) for k in IMAGE_PROVIDER_ORDER}
     winner = sel
-    conflict = len(en) > 1
+
+
+
+    conflict = False
     if not rd.get(sel, False):
         note = "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"
-    elif conflict:
-        note = ("检测到多家同时开启（%s），当前按选中的「%s」生效；重新勾选一家即可收敛。"
-                % ("、".join(IMAGE_PROVIDER_LABELS[k] for k in en), IMAGE_PROVIDER_LABELS[sel]))
     else:
         note = ""
     return {"winner": winner, "selected": sel, "enabled": en, "conflict": conflict,

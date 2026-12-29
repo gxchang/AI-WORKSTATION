@@ -398,6 +398,14 @@
   
   
   function _isH3() {
+    
+    try {
+      const m = (lv.opts && lv.opts.model) || (document.getElementById("lvOptModel") || {}).value || "";
+      if (m && typeof window.modelProviderOf === "function") {
+        const k = window.modelProviderOf("video", m);
+        if (k) return k === "comfyui";
+      }
+    } catch (e) {}
     const w = window.__lvVideoProvider;
     return w === "comfyui";
   }
@@ -832,8 +840,10 @@
       if (w._pop) {
         w._pop.classList.add("lv-seg-pop");             
         
+        
+        
         const title = SEG_TITLES[segId];
-        if (title) {
+        if (title && !w._pop.classList.contains("seg-pop-cat")) {
           const h = document.createElement("div");
           h.className = "arsec-h lv-pop-h";
           h.textContent = title;

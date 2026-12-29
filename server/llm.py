@@ -16,11 +16,19 @@ from requests.adapters import HTTPAdapter
 _USE_CASES = ("assistant", "storyboard")
 
 
+
+
+
+try:
+    from . import provider_names as _pn
+except ImportError:
+    import provider_names as _pn
+
 LLM_PROVIDERS = (
-    {"key": "custom", "label": "自定义 OpenAI"},
-    {"key": "ms", "label": "魔搭 ModelScope"},
-    {"key": "agnes", "label": "Agnes"},
-    {"key": "wan", "label": "阿里云百炼"},
+    {"key": "custom", "label": _pn.name_of("custom")},
+    {"key": "ms", "label": _pn.name_of("ms")},
+    {"key": "agnes", "label": _pn.name_of("agnes")},
+    {"key": "wan", "label": _pn.name_of("wan")},
 )
 LLM_PROVIDER_ORDER = tuple(p["key"] for p in LLM_PROVIDERS)
 LLM_PROVIDER_LABELS = {p["key"]: p["label"] for p in LLM_PROVIDERS}
@@ -138,6 +146,69 @@ def route(use_case=None):
     return _resolve_now()["winner"]
 
 
+def provider_models_map():
+    
+    out = {}
+    try:
+        _a = list(_provider().get(_AGNES_MODEL_KEY) or [])
+    except Exception:
+        _a = []
+    out["agnes"] = _a or list(_AGNES_DEFAULT_MODEL)
+    for k in LLM_PROVIDER_HOSTS:
+        h = _host(k)
+        try:
+            out[k] = list(h.chat_model() or [])
+        except Exception:
+            out[k] = []
+    return out
+
+
+def catalog():
+    
+    _def = route()
+    _order = [_def] + [k for k in LLM_PROVIDER_ORDER if k != _def]
+    _mm = provider_models_map()
+    out = []
+    for k in _order:
+        ok, _why = configured(backend=k)
+        out.append({"key": k, "label": LLM_PROVIDER_LABELS.get(k, k),
+                    "default": k == _def, "ready": bool(ok),
+                    "models": list(_mm.get(k) or [])})
+    return out
+
+
+def all_models():
+    
+    out = []
+    for ent in catalog():
+        for m in ent["models"]:
+            if m not in out:
+                out.append(m)
+    return out
+
+
+def provider_of_model(model, default=None):
+    
+    m = str(model or "").strip()
+    if m:
+        _mm = provider_models_map()
+        for k in LLM_PROVIDER_ORDER:
+            if m in (_mm.get(k) or []):
+                return k
+    return default if default is not None else route()
+
+
+def any_configured():
+    
+    for k in LLM_PROVIDER_ORDER:
+        try:
+            if configured(backend=k)[0]:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def models_for(use_case=None):
     
     be = route()
@@ -160,9 +231,9 @@ def default_model(use_case=None):
 
 
 
-def configured(use_case=None):
+def configured(use_case=None, backend=None):
     
-    be = route()
+    be = str(backend or "").strip().lower() or route()
     if be == "ms":
         if not _ms().chat_model_enabled():
             return False, "已路由到魔搭，但未勾选「切换到魔搭接口」"
@@ -286,7 +357,11 @@ def chat(use_case, messages, model=None, tools=None, tool_choice=None,
     if use_case is not None and use_case not in _USE_CASES:
         raise ValueError(f"未知 LLM 用例：{use_case!r}")
 
+
+
     be = route()
+    if model:
+        be = provider_of_model(model, be)
     host = _host(be)
     if be == "ms":
         base = _ms().get("base_url")

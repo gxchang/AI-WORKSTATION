@@ -391,11 +391,12 @@ def audio_duration(path, text="", speed=1.0):
 
 
 
-def cfg_now():
+def cfg_now(provider=""):
     
     import server.tts_provider as _p
     st = _p.provider_state()
-    p = st["winner"]
+    _want = str(provider or "").strip().lower()
+    p = _want if _want in _tmodels.TTS_PROVIDER_LABELS else st["winner"]
     return {
         "provider": p,
         "base_url": _p.get("base_url", p),
@@ -515,7 +516,8 @@ def _ensure_designed_voice(cfg, target_model, voice_prompt, preview_text=""):
 def list_enrolled_voices_ex(model_id=""):
     
     init_audio_db()
-    cfg = cfg_now()
+
+    cfg = cfg_now("wan")
     if cfg.get("provider") != "wan" or not cfg.get("key"):
         return [], ""
     cloud, err = _wan_cloud_voices(cfg)
@@ -600,7 +602,7 @@ def is_enrolled_voice(voice_id, model_id=""):
             conn.close()
     if row:
         return True
-    cfg = cfg_now()
+    cfg = cfg_now("wan")
     if cfg.get("provider") != "wan" or not cfg.get("key"):
         return False
     cloud, _ = _wan_cloud_voices(cfg)
@@ -633,7 +635,7 @@ def set_enrolled_voice_alias(voice_id, alias=""):
 
 def _wan_manage_cfg():
     
-    cfg = cfg_now()
+    cfg = cfg_now("wan")
     if cfg.get("provider") != "wan":
         raise TtsError("当前服务商不是百炼，注册音色不可用。", code="bad_provider")
     if not cfg.get("key"):
@@ -715,7 +717,7 @@ def update_enrolled_voice_sample(voice_id, audio_data_url):
 
 def preview_enrolled_voice(voice_id, model_id=""):
     
-    cfg = cfg_now()
+    cfg = cfg_now("wan")
     if cfg.get("provider") != "wan":
         raise TtsError("当前服务商不是百炼，注册音色不可用。", code="bad_provider")
     if not cfg.get("key"):
@@ -831,7 +833,7 @@ def synthesize(text, speed=SPEED_DEFAULT, reference_data_url="", reference_path=
     text = (text or "").strip()
     if not text:
         raise TtsError("请输入要合成的文字。", code="empty_text")
-    cfg = cfg or cfg_now()
+    cfg = cfg or cfg_now(_tmodels.provider_of(model_id) if model_id else "")
     mid = resolve_model(cfg, model_id)
 
 
@@ -889,7 +891,7 @@ def optimize_preview(text, model_id="", cfg=None):
     text = (text or "").strip()
     if not text:
         return ""
-    cfg = cfg or cfg_now()
+    cfg = cfg or cfg_now(_tmodels.provider_of(model_id) if model_id else "")
     mid = resolve_model(cfg, model_id)
     _caps = _tmodels.caps_for(mid, cfg["provider"])
 
@@ -932,7 +934,7 @@ def synthesize_candidate(text, speed=SPEED_DEFAULT, reference_data_url="", refer
     rel = _write_audio(data, "mp3", "tts_out")
     dur = audio_duration(abs_path(rel), text=text, speed=_norm_speed(speed))
     return {"path": rel, "url": f"/api/tts/file/{rel}", "duration": dur,
-            "model_id": resolve_model(cfg or cfg_now(), model_id),
+            "model_id": resolve_model(cfg or cfg_now(_tmodels.provider_of(model_id) if model_id else ""), model_id),
             "text": spoken}
 
 
@@ -1099,7 +1101,9 @@ def run_job(jid, count=2, optimize_text_preview=None, caps=None):
 
 
     model_id = job.get("model_id") or ""
-    cfg = cfg_now()
+
+
+    cfg = cfg_now(_tmodels.provider_of(model_id) if model_id else "")
     ref_path = job.get("ref_path") or ""
 
 

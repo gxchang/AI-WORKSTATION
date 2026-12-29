@@ -291,8 +291,8 @@
     if (_modelMismatchShown === m) return;
     _modelMismatchShown = m;
     
-    const label = window.__lvVideoLabel || "当前服务商";
-    setMsg(`该任务用的是 ${m}，不属于当前生效的视频服务商「${label}」；模型下拉只列本家模型，生成前请到「服务商设置」切换到对应服务商`, "warn");
+    
+    setMsg(`该任务用的模型 ${m} 不在可选清单里，已改用当前选择的模型继续；如仍需 ${m}，请到「服务商设置」把该模型补进对应服务商的模型列表`, "warn");
   }
 
   
@@ -313,6 +313,7 @@
       
       
       
+      
       const pool = Array.isArray(prov.videoModels) ? prov.videoModels : [];
       if (vidSel && pool.length) {
         const keep = vidSel.value;
@@ -328,6 +329,13 @@
         
         
         window.__lvModelPoolReady = true;
+        
+        
+        const _mw = document.getElementById("lvSegModel");
+        if (_mw) {
+          _mw._groups = (typeof segGroupsFromCatalog === "function" && prov.videoCatalog)
+            ? segGroupsFromCatalog(prov.videoCatalog, _optTx) : null;
+        }
       }
       _modelMismatchShown = "";   
       

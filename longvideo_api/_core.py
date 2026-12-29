@@ -70,7 +70,7 @@ def _cfg_video_models() -> tuple:
     
     try:
         import server.video_caps as _vc
-        ms, _lim = _vc.video_provider_models()
+        ms = _vc.video_all_models()
         if ms:
             return tuple(ms)
     except Exception:
@@ -90,7 +90,7 @@ def _cfg_llm_models() -> tuple:
     
     try:
         import server.llm as _llm
-        return tuple(_llm.models_for() or list(ALLOWED_LLM_MODELS))
+        return tuple(_llm.all_models() or list(ALLOWED_LLM_MODELS))
     except Exception:
         return tuple(ALLOWED_LLM_MODELS)
 

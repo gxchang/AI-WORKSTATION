@@ -1,15 +1,21 @@
 
 
 
+try:
+    from . import provider_names as _pn
+except ImportError:
+    import provider_names as _pn
+
+
 
 
 TTS_PROVIDERS = (
-    {"key": "mimo", "label": "小米 MiMo"},
-    {"key": "openrouter", "label": "OpenRouter"},
-    {"key": "wan", "label": "阿里云百炼"},
+    {"key": "mimo", "label": _pn.name_of("mimo")},
+    {"key": "openrouter", "label": _pn.name_of("openrouter")},
+    {"key": "wan", "label": _pn.name_of("wan")},
 
 
-    {"key": "comfyui", "label": "Qwen 音频"},
+    {"key": "comfyui", "label": _pn.name_of("comfyui")},
 )
 TTS_PROVIDER_ORDER = tuple(p["key"] for p in TTS_PROVIDERS)
 TTS_PROVIDER_LABELS = {p["key"]: p["label"] for p in TTS_PROVIDERS}
@@ -28,12 +34,11 @@ def resolve_tts_provider(enabled, ready, selected=None):
         sel = en[0] if en else "mimo"
     rd = {k: bool((ready or {}).get(k)) for k in TTS_PROVIDER_ORDER}
     winner = sel
-    conflict = len(en) > 1
+
+
+    conflict = False
     if not rd.get(sel, False):
         note = "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"
-    elif conflict:
-        note = ("检测到多家同时开启（%s），当前按选中的「%s」生效；重新勾选一家即可收敛。"
-                % ("、".join(TTS_PROVIDER_LABELS[k] for k in en), TTS_PROVIDER_LABELS[sel]))
     else:
         note = ""
     return {"winner": winner, "selected": sel, "enabled": en,
@@ -688,6 +693,27 @@ def caps_for(model_id, provider):
 def agent_hint_for(model_id, provider):
     
     return model_entry(model_id, provider)["agent_hint"]
+
+
+def provider_of(model_id, default=""):
+    
+    mid = str(model_id or "").strip()
+    ent = TTS_MODELS.get(mid)
+    if ent:
+        return ent.get("provider") or ""
+    if mid:
+        try:
+            from . import tts_provider as _tp
+        except ImportError:
+            _tp = None
+        if _tp is not None:
+            for p in TTS_PROVIDER_ORDER:
+                try:
+                    if mid in (_tp.models(p) or []):
+                        return p
+                except Exception:
+                    continue
+    return str(default or "")
 
 
 def model_label(model_id, provider):

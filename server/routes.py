@@ -23,6 +23,9 @@ import server.sand_provider as _sandprov
 from server.video_caps import (
     video_provider_models as _video_provider_models,
     video_provider_state as _video_provider_state,
+    video_provider_catalog as _video_provider_catalog,
+    video_all_models as _video_all_models,
+    video_provider_of as _video_provider_of,
 )
 import server.ms_provider as _msprov
 import server.llm as _llm
@@ -311,8 +314,14 @@ def api_config():
     _img_st = _img_provider_state()
     _img_prov = _img_st["winner"]
     _img_src = _IMG_PROV_SRC.get(_img_prov, _IMG_PROV_SRC["agnes"])
-    _img_models, _img_limits = _img_src["models"](), _img_src["limits"]()
     _img_label = _imgen.IMAGE_PROVIDER_LABELS.get(_img_prov, "Agnes")
+
+
+    _img_cat = _img_catalog()
+    _img_models = _img_all_models()
+    _img_limits = {}
+    for _ie in _img_cat:
+        _img_limits.update(_img_limits_of(_ie.get("key")))
 
 
 
@@ -323,9 +332,14 @@ def api_config():
 
 
     _vp_st = _video_provider_state()
-    _vm_out, _vp_limits = _video_provider_models()
+
+
+
+    _v_catalog = _video_provider_catalog()
+    _vm_out, _vp_limits = _video_all_models(), {}
     _video_limits = dict(MODEL_LIMITS)
-    _video_limits.update(_vp_limits)
+    for _vent in _v_catalog:
+        _video_limits.update(_vent.get("limits") or {})
 
 
 
@@ -349,11 +363,14 @@ def api_config():
 
     _tts_st = _tts_provider_state()
     _tts_prov = _tts_st["winner"]
-    _tts_models = _ttsprov.models(_tts_prov)
-    _tts_caps = _tts_model_caps(_tts_prov)
 
 
-    _tts_labels = {m: _ttsmodels.model_label(m, _tts_prov) for m in _tts_models}
+    _tts_cat = _tts_catalog()
+    _tts_models = _tts_all_models()
+    _tts_caps = {m: _ttsmodels.caps_for(m, _tts_provider_of_model(m)) for m in _tts_models}
+
+
+    _tts_labels = {m: _ttsmodels.model_label(m, _tts_provider_of_model(m)) for m in _tts_models}
 
 
     try:
@@ -384,8 +401,10 @@ def api_config():
             _provider.set_gen_model(kind, "")
         return ""
 
+    _llm_cat = _llm.catalog()
+    _llm_all = _llm.all_models()
     _gen_model_now = {
-        "text": _gen_model_effective("text", _llm.models_for()),
+        "text": _gen_model_effective("text", _llm_all),
         "image": _gen_model_effective("image", _img_models),
         "video": _gen_model_effective("video", _vm_out),
     }
@@ -413,7 +432,12 @@ def api_config():
             "baseUrl": _cfg_base(),
             "hasKey": bool(_cfg_key()),
             "videoModels": _vm_out,
+
+
+            "videoCatalog": _v_catalog,
             "imageModels": _img_models,
+
+            "imageCatalog": _img_cat,
 
 
 
@@ -426,10 +450,12 @@ def api_config():
 
 
             "genModel": _gen_model_now,
-            "llmModels": _llm.models_for(),
-            "assistantLlmModels": _llm.models_for(),
-            "storyboardLlmModels": _llm.models_for(),
-            "assistantReady": bool(_llm.configured()[0]),
+            "llmModels": _llm_all,
+
+            "llmCatalog": _llm_cat,
+            "assistantLlmModels": _llm_all,
+            "storyboardLlmModels": _llm_all,
+            "assistantReady": bool(_llm.any_configured()),
             "assistantVision": bool(_llm.caps(None, "vision")),
             "assistantModel": _llm.default_model(),
 
@@ -451,7 +477,12 @@ def api_config():
             "imageModelLimits": _img_limits,
 
 
-            "imageSizeOptions": {m: _imgen.size_options_for(m, _img_prov)
+            "imageModelPatchMask": {m: _imgen.supports_patch_mask(_img_provider_of_model(m))
+                                    for m in (_img_models or [])},
+
+
+
+            "imageSizeOptions": {m: _imgen.size_options_for(m, _img_provider_of_model(m))
                                  for m in (_img_models or [])},
 
 
@@ -492,6 +523,8 @@ def api_config():
             ],
 
             "ttsModels": _tts_models,
+
+            "ttsCatalog": _tts_cat,
 
 
 
@@ -598,18 +631,22 @@ def _submit_video(data):
     
     model = str(data.get("model") or "").strip()
     if not model:
+
         model = (_video_provider_models()[0] or ["agnes-video-2.5-flash"])[0]
 
-    if _xgprov.is_video_model(model):
-        _dest, _submit_fn = "comfyui", _submit_video_to_comfyui
-    elif _arkprov.is_video_model(model):
-        _dest, _submit_fn = "ark", _submit_video_to_ark
-    elif _wanprov.is_video_model(model):
-        _dest, _submit_fn = "wan", _submit_video_to_wan
-    elif _sandprov.is_video_model(model):
-        _dest, _submit_fn = "sand", _submit_video_to_sand
-    else:
-        _dest, _submit_fn = "agnes", _submit_video_to_agnes
+
+
+    _dest = _video_provider_of(model)
+    _pin = str(data.get("provider") or "").strip().lower()
+    if _pin and _pin != _dest:
+        for _e in _video_provider_catalog():
+            if _e.get("key") == _pin and model in (_e.get("models") or []):
+                _dest = _pin
+                break
+    _dest = _dest or "agnes"
+    _submit_fn = {"comfyui": _submit_video_to_comfyui, "ark": _submit_video_to_ark,
+                  "wan": _submit_video_to_wan, "sand": _submit_video_to_sand,
+                  "agnes": _submit_video_to_agnes}[_dest]
 
 
     _key_of = {"comfyui": lambda: _xgprov.base_url(),
@@ -1400,7 +1437,11 @@ def _submit_image_task(data):
     
 
 
-    _prov = _img_provider_now()
+
+
+    _req_model = str(data.get("model") or "").strip()
+    _prov = (_img_provider_of_model(_req_model, data.get("provider")) if _req_model
+             else _img_provider_now())
     use_ark = (_prov == "ark")
     use_ms = (_prov == "ms")
     use_wan = (_prov == "wan")
@@ -1770,11 +1811,14 @@ def api_image_size_preview():
 
 
 
+
+
+    _spm = _rq.args.get("model") or ""
     return jsonify({"size": _imgen.preview_size(
-        _rq.args.get("model") or "",
+        _spm,
         _rq.args.get("ratio") or "1:1",
         _rq.args.get("src_size") or "",
-        _img_provider_now(),
+        _img_provider_of_model(_spm) if _spm else _img_provider_now(),
     )}), 200
 
 
@@ -1793,7 +1837,7 @@ def api_image_generate():
 def _agent_llm_model():
     
     pinned = _provider.get_gen_model("text")
-    return pinned if (pinned and pinned in list(_llm.models_for() or [])) else None
+    return pinned if (pinned and pinned in list(_llm.all_models() or [])) else None
 
 
 
@@ -2683,23 +2727,76 @@ def _img_provider_state():
     
     _sel = _provider.get_choice("image", _img_enabled_hosts())
     _rd = lambda: {k: f() for k, f in _IMG_READY_SRC.items()}
-    st = _imgen.resolve_image_provider(_img_enabled_hosts(), _rd(), _sel)
 
-    if st["conflict"] and not _IMG_EXCLUSIVE_DONE["done"]:
-        try:
-            _img_apply_exclusive(st["winner"])
-            st = _imgen.resolve_image_provider(_img_enabled_hosts(), _rd(), _sel)
-            print("[img-provider] 检测到多家生图服务商同时开启 → 已收敛为「%s」"
-                  % _imgen.IMAGE_PROVIDER_LABELS.get(st["winner"], st["winner"]))
-        except Exception as e:
-            print("[img-provider] 互斥收敛失败（忽略）：%s" % e)
-        _IMG_EXCLUSIVE_DONE["done"] = True
-    return st
+
+
+    return _imgen.resolve_image_provider(_img_enabled_hosts(), _rd(), _sel)
 
 
 def _img_provider_now():
     
     return _img_provider_state()["winner"]
+
+
+
+
+
+
+def _img_catalog():
+    
+    _def = _img_provider_now()
+    _order = [_def] + [k for k in _imgen.IMAGE_PROVIDER_ORDER if k != _def]
+    out = []
+    for k in _order:
+        src = _IMG_PROV_SRC.get(k) or {}
+        try:
+            ms = list((src.get("models") or (lambda: []))() or [])
+        except Exception:
+            ms = []
+        out.append({"key": k, "label": _imgen.IMAGE_PROVIDER_LABELS.get(k, k),
+                    "default": k == _def, "ready": bool(_IMG_READY_SRC[k]()),
+                    "models": ms})
+    return out
+
+
+def _img_all_models():
+    
+    out = []
+    for ent in _img_catalog():
+        for m in ent["models"]:
+            if m not in out:
+                out.append(m)
+    return out
+
+
+def _img_provider_of_model(model, hint=""):
+    
+    m = str(model or "").strip()
+    _hint = str(hint or "").strip().lower()
+    if _hint and _hint in _IMG_PROV_SRC:
+        try:
+            if m and m in ((_IMG_PROV_SRC[_hint].get("models") or (lambda: []))() or []):
+                return _hint
+        except Exception:
+            pass
+    _p = _imgen.provider_of_model(m) if m else ""
+    if _p and _p in _IMG_PROV_SRC:
+        return _p
+    for k in _imgen.IMAGE_PROVIDER_ORDER:
+        try:
+            if m and m in ((_IMG_PROV_SRC[k].get("models") or (lambda: []))() or []):
+                return k
+        except Exception:
+            continue
+    return _img_provider_now()
+
+
+def _img_limits_of(prov):
+    src = _IMG_PROV_SRC.get(str(prov or "").lower()) or {}
+    try:
+        return dict((src.get("limits") or (lambda: {}))() or {})
+    except Exception:
+        return {}
 
 
 def _img_apply_exclusive(chosen):
@@ -2769,17 +2866,10 @@ def _tts_enabled_hosts():
 
 def _tts_provider_state():
     
-    st = _ttsprov.provider_state()
-    if st["conflict"] and not _TTS_EXCLUSIVE_DONE["done"]:
-        try:
-            _tts_apply_exclusive(st["winner"])
-            st = _ttsprov.provider_state()
-            print("[tts-provider] 检测到多家音频服务商同时开启 → 已按优先级收敛为「%s」"
-                  % _ttsmodels.TTS_PROVIDER_LABELS.get(st["winner"], st["winner"]))
-        except Exception as e:
-            print("[tts-provider] 互斥收敛失败（忽略）：%s" % e)
-        _TTS_EXCLUSIVE_DONE["done"] = True
-    return st
+
+
+
+    return _ttsprov.provider_state()
 
 
 def _tts_apply_exclusive(chosen):
@@ -2798,6 +2888,61 @@ def _tts_apply_exclusive(chosen):
 def _tts_provider_now():
     
     return _tts_provider_state()["winner"]
+
+
+def _tts_catalog():
+    
+    _def = _tts_provider_now()
+    _order = [_def] + [k for k in _ttsmodels.TTS_PROVIDER_ORDER if k != _def]
+    out = []
+    for k in _order:
+        try:
+            ms = list(_ttsprov.models(k) or [])
+        except Exception:
+            ms = []
+        out.append({"key": k, "label": _ttsmodels.TTS_PROVIDER_LABELS.get(k, k),
+                    "default": k == _def, "ready": bool(_tts_st_ready(k)),
+                    "models": ms})
+    return out
+
+
+def _tts_st_ready(key):
+    try:
+        return bool(_ttsprov.ready(key))
+    except Exception:
+        return False
+
+
+def _tts_all_models():
+    
+    out = []
+    for ent in _tts_catalog():
+        for m in ent["models"]:
+            if m not in out:
+                out.append(m)
+    return out
+
+
+def _tts_provider_of_model(model, hint=""):
+    
+    m = str(model or "").strip()
+    _hint = str(hint or "").strip().lower()
+    if _hint and _hint in _ttsmodels.TTS_PROVIDER_LABELS:
+        try:
+            if m and m in (_ttsprov.models(_hint) or []):
+                return _hint
+        except Exception:
+            pass
+    p = _ttsmodels.provider_of(m) if m else ""
+    if p and p in _ttsmodels.TTS_PROVIDER_LABELS:
+        return p
+    for k in _ttsmodels.TTS_PROVIDER_ORDER:
+        try:
+            if m and m in (_ttsprov.models(k) or []):
+                return k
+        except Exception:
+            continue
+    return _tts_provider_now()
 
 
 def _tts_model_caps(provider):
@@ -2851,7 +2996,8 @@ def _img_ratios_for_agent():
 
 def _img_sizes_for_model(model):
     
-    prov = _img_provider_now()
+
+    prov = _img_provider_of_model(model)
     src = _IMG_PROV_SRC.get(prov, _IMG_PROV_SRC["agnes"])
     caps = (src["limits"]() or {}).get(model) or {}
     if prov == "ark":
@@ -2872,7 +3018,7 @@ def _img_sizes_for_model(model):
 
 def _img_ratios_for_model(model):
     
-    prov = _img_provider_now()
+    prov = _img_provider_of_model(model)
     if prov != "ms":
         return list(_IMG_RATIOS_ALL)
 
@@ -2922,10 +3068,10 @@ MULTI_ANGLE_TOOL = {
 
 def _agent_video_caps():
     
-    models, limits = _video_provider_models()
+    models = _video_all_models()
     all_limits = dict(MODEL_LIMITS)
-    all_limits.update(limits or {})
-
+    for _vent in _video_provider_catalog():
+        all_limits.update(_vent.get("limits") or {})
     model = (_agent_pinned_model("video", models)
              or (models or [])[0]
              or (_provider.get("video_models") or ["agnes-video-2.5-flash"])[0])
@@ -2935,10 +3081,10 @@ def _agent_video_caps():
 def _agent_capability_manifest():
     
 
-    _ip = _img_provider_now()
-    _isrc = _IMG_PROV_SRC.get(_ip, _IMG_PROV_SRC["agnes"])
-    _imodels = list(_isrc["models"]() or [])
+
+    _imodels = _img_all_models()
     _imodel = _agent_pinned_model("image", _imodels) or (_imodels[0] if _imodels else "")
+    _ip = _img_provider_of_model(_imodel) if _imodel else _img_provider_now()
     _icap = (_imgen.CAPS.get(_imodel) or {}) if _imodel else {}
     _parts = []
     if _icap.get("tiers"):
@@ -2958,17 +3104,21 @@ def _agent_capability_manifest():
     _vmodel, _vlim = _agent_video_caps()
     _vhint = (_vlim or {}).get("note") or "时长、分辨率与参考素材上限见当前界面选项"
 
+    _vprov_key = _video_provider_of(_vmodel) or _vp_state.get("winner") or ""
+    _vprov_label = next((e.get("label") for e in _video_provider_catalog()
+                         if e.get("key") == _vprov_key), _vp_state.get("label") or _vprov_key)
 
-    _tp = _tts_provider_now()
-    _tmodels = list(_ttsprov.models(_tp) or [])
+
+    _tmodels = _tts_all_models()
     _tmodel = _tmodels[0] if _tmodels else ""
+    _tp = _tts_provider_of_model(_tmodel) if _tmodel else _tts_provider_now()
     _ahint = _ttsmodels.agent_hint_for(_tmodel, _tp)
 
 
 
     _amode_lines = []
     for _m in _tmodels:
-        _c = (_ttsmodels.caps_for(_m, _tp) or {})
+        _c = (_ttsmodels.caps_for(_m, _tts_provider_of_model(_m) or _tp) or {})
         if _c.get("design"):
             _amt = "音色描述写 voice_desc（→%s，决定音色）" % (
                 (_c["design"] or {}).get("field") or "design")
@@ -2987,7 +3137,7 @@ def _agent_capability_manifest():
             "· 视频：%s / %s —— %s\n"
             "· 音频：%s / %s —— %s"
             % (_imgen.IMAGE_PROVIDER_LABELS.get(_ip, _ip), _imodel or "当前模型", _ihint,
-               _vp_state.get("label") or _vp_state.get("winner") or "当前家",
+               _vprov_label or _vp_state.get("winner") or "当前家",
                _vmodel or "当前模型", _vhint,
                _ttsmodels.TTS_PROVIDER_LABELS.get(_tp, _tp), _tmodel or "当前模型", _ahint))
 
@@ -2996,8 +3146,9 @@ def _agent_tools():
     
     tools = json.loads(json.dumps(AGENT_TOOLS, ensure_ascii=False))
 
-    _img_src = _IMG_PROV_SRC.get(_img_provider_now(), _IMG_PROV_SRC["agnes"])
-    _pinned_img = _agent_pinned_model("image", list(_img_src["models"]() or []))
+
+    _img_all = _img_all_models()
+    _pinned_img = _agent_pinned_model("image", _img_all)
     if _pinned_img:
         sizes, ratios = _img_sizes_for_model(_pinned_img), _img_ratios_for_model(_pinned_img)
     else:
@@ -3014,7 +3165,9 @@ def _agent_tools():
 
 
 
-            if _img_provider_now() == "ms":
+
+
+            if any(_e.get("key") == "ms" for _e in _img_catalog()):
                 props["lora"] = {
                     "type": "boolean",
                     "description": "是否叠加魔搭设置页配置的 LoRA。默认且通常应为 false——除非用户本轮明确要求用 LoRA / 叠加 LoRA，否则一律不传或传 false，不要主动开启。"
@@ -3040,9 +3193,10 @@ def _agent_tools():
         if fn.get("name") in ("generate_audio", "generate_longvideo_audio"):
 
 
-            _tprov = _tts_provider_now()
-            _tmodels = list(_ttsprov.models(_tprov) or [])
+
+            _tmodels = _tts_all_models()
             _t0 = _tmodels[0] if _tmodels else ""
+            _tprov = _tts_provider_of_model(_t0) if _t0 else _tts_provider_now()
             _tcaps = (_ttsmodels.caps_for(_t0, _tprov) if _t0 else {}) or {}
             aprops = ((fn.get("parameters") or {}).get("properties")) or {}
             if isinstance(aprops.get("model"), dict):
@@ -3055,7 +3209,8 @@ def _agent_tools():
 
 
             _design_models = [m for m in _tmodels
-                              if ((_ttsmodels.caps_for(m, _tprov) or {}).get("design"))]
+                              if ((_ttsmodels.caps_for(m, _tts_provider_of_model(m) or _tprov)
+                                   or {}).get("design"))]
 
             _voice_props = aprops
             if "voice_desc" not in _voice_props:
@@ -3112,7 +3267,7 @@ def _agent_tools():
 
 
 
-        if _img_provider_now() == "ms":
+        if any(_e.get("key") == "ms" for _e in _img_catalog()):
             _maprops["lora"] = {
                 "type": "boolean",
                 "description": "是否叠加魔搭设置页配置的 LoRA。默认且通常应为 false——除非用户本轮明确要求用 LoRA / 叠加 LoRA，否则一律不传或传 false，不要主动开启。"
@@ -3234,29 +3389,43 @@ MS_ANGLE_MODEL = "Qwen/Qwen-Image-2.1"
 
 def _multi_angle_available():
     
-    prov = _img_provider_now()
-    caps = _IMG_PROV_SRC.get(prov, {}).get("caps")
-    if not caps:
 
-        return bool(_cfg_key())
-    return any(caps(m).get("can_edit") for m in _IMG_PROV_SRC[prov]["models"]())
+
+    for k in _imgen.IMAGE_PROVIDER_ORDER:
+        src = _IMG_PROV_SRC.get(k, {})
+        caps = src.get("caps")
+        if not caps:
+
+            if k == "agnes" and _cfg_key():
+                return True
+            continue
+        try:
+            if any(caps(m).get("can_edit") for m in (src["models"]() or [])):
+                return True
+        except Exception:
+            continue
+    return False
 
 
 def _multi_angle_model():
     
-    prov = _img_provider_now()
-    if prov == "agnes":
-        return ""
-    src = _IMG_PROV_SRC.get(prov) or {}
-    models, caps = src.get("models"), src.get("caps")
-    if not models or not caps:
-        return ""
-    models = models()
-    if prov == "ms" and MS_ANGLE_MODEL in models:
-        return MS_ANGLE_MODEL
-    for m in models:
-        if caps(m).get("can_edit"):
-            return m
+
+
+    _order = [_img_provider_now()] + [k for k in _imgen.IMAGE_PROVIDER_ORDER
+                                      if k != _img_provider_now()]
+    for prov in _order:
+        if prov == "agnes":
+            continue
+        src = _IMG_PROV_SRC.get(prov) or {}
+        models, caps = src.get("models"), src.get("caps")
+        if not models or not caps:
+            continue
+        models = models() or []
+        if prov == "ms" and MS_ANGLE_MODEL in models:
+            return MS_ANGLE_MODEL
+        for m in models:
+            if caps(m).get("can_edit"):
+                return m
     return ""
 
 
@@ -3295,7 +3464,7 @@ def _multi_angle_submit(args, session_id, local_tid=None):
 
 
 
-    if _img_provider_now() == "ms":
+    if model and _img_provider_of_model(model) == "ms":
         payload["lora"] = bool(args.get("lora"))
     body, code = _submit_image_task(payload)
     if code != 200:
@@ -4183,6 +4352,8 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
                     pass
             continue
         _mid = str(a.get("model") or "").strip()
+
+        _iprov = _tts_provider_of_model(_mid) if _mid else _prov
         _vdesc = str(a.get("voice_desc") or "").strip()
         _pvoice = str(a.get("preset_voice") or "").strip()
         _vid = str(a.get("voice_id") or "").strip()
@@ -4201,9 +4372,11 @@ def _lv_generate_audio(audios, on_progress=None, on_item=None, session_id=None, 
         if not _mid and _vdesc:
             _mid = next((m for m in _models
                          if ((_ttsmodels.caps_for(m, _prov) or {}).get("design"))), _mid)
+            if _mid:
+                _iprov = _tts_provider_of_model(_mid) or _prov
         try:
             _tmid = _mid or (_models[0] if _models else "")
-            _tcaps = (_ttsmodels.caps_for(_tmid, _prov) if _tmid else {}) or {}
+            _tcaps = (_ttsmodels.caps_for(_tmid, _iprov) if _tmid else {}) or {}
         except Exception:
             _tcaps = {}
         _ref_mode = ((_tcaps.get("ref") or {}).get("mode") if _tcaps else None)
@@ -4525,15 +4698,17 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
         }
 
 
-        _img_src = _IMG_PROV_SRC.get(_img_provider_now(), _IMG_PROV_SRC["agnes"])
-        _pim = _agent_pinned_model("image", list(_img_src["models"]() or []))
+        _pim = _agent_pinned_model("image", _img_all_models())
         if _pim:
             payload["model"] = _pim
 
 
 
 
-        if _img_provider_now() == "ms":
+
+        _iprov_now = (_img_provider_of_model(payload["model"]) if payload.get("model")
+                      else _img_provider_now())
+        if _iprov_now == "ms":
             payload["lora"] = bool(args.get("lora"))
         body, code = _submit_image_task(payload)
         if code == 200:
@@ -4567,9 +4742,17 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
 
         if not _mid and _vdesc:
             try:
+
+
                 _tp0 = _tts_provider_now()
-                _mid = next((m for m in (_ttsprov.models(_tp0) or [])
-                             if ((_ttsmodels.caps_for(m, _tp0) or {}).get("design"))), _mid)
+                _cands_d = []
+                for _e in _tts_catalog():
+                    for _m in (_e.get("models") or []):
+                        if ((_ttsmodels.caps_for(_m, _e.get("key")) or {}).get("design")):
+                            _cands_d.append((_m, _e.get("key")))
+                _pick = next((x for x in _cands_d if x[1] == _tp0), _cands_d[0] if _cands_d else None)
+                if _pick:
+                    _mid = _pick[0]
             except Exception:
                 pass
 
@@ -4585,7 +4768,8 @@ def _agent_run_tool(name, args, session_id, on_progress=None, on_item=None, on_d
 
 
         try:
-            _tp = _tts_provider_now()
+
+            _tp = _tts_provider_of_model(_mid) if _mid else _tts_provider_now()
             _tmid = _mid or ((_ttsprov.models(_tp) or [""])[0])
             _tcaps = (_ttsmodels.caps_for(_tmid, _tp) if _tmid else {}) or {}
         except Exception:
@@ -9155,15 +9339,15 @@ def api_gen_model_select():
         return jsonify({"error": "未知的生成模型类型：%r" % kind}), 400
     if model:
 
+
         if kind == "text":
-            allowed = list(_llm.models_for() or [])
+            allowed = list(_llm.all_models() or [])
         elif kind == "image":
-            _src = _IMG_PROV_SRC.get(_img_provider_now(), _IMG_PROV_SRC["agnes"])
-            allowed = list(_src["models"]() or [])
+            allowed = list(_img_all_models() or [])
         else:
-            allowed = list((_video_provider_models()[0]) or [])
+            allowed = list(_video_all_models() or [])
         if model not in allowed:
-            return jsonify({"error": "模型「%s」不在当前生效家清单里" % model}), 400
+            return jsonify({"error": "模型「%s」不在可选清单里" % model}), 400
     _provider.set_gen_model(kind, model)
     return jsonify({"ok": True, "kind": kind, "model": model})
 
@@ -9314,8 +9498,10 @@ def api_tts_generate():
 
 
     model_id = (data.get("model_id") or "").strip()
-    _st = _tts_provider_state()
-    _prov = _st["winner"]
+
+
+    _prov = (_tts_provider_of_model(model_id, data.get("provider")) if model_id
+             else _tts_provider_state()["winner"])
 
 
     if _prov == "comfyui":
@@ -9324,10 +9510,6 @@ def api_tts_generate():
     elif not _ttsprov.get("api_key", _prov):
         return jsonify({"error": "尚未配置访问密钥。请点击左侧「服务商设置」填入密钥（或 .env 配置 AGNES_API_KEY 后重启）。"}), 500
     _allowed = _ttsprov.models(_prov)
-    if model_id and _allowed and model_id not in _allowed:
-        return jsonify({"error": "模型「%s」不在当前音频服务商（%s）的模型清单里，"
-                                 "请先在「服务商设置」里把它填进去。"
-                                 % (model_id, _ttsmodels.TTS_PROVIDER_LABELS.get(_prov, _prov))}), 400
     _mid = model_id or (_allowed[0] if _allowed else "")
 
     _caps_mid = _ttsmodels.caps_for(_mid, _prov) if _mid else {}
