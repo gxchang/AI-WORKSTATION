@@ -97,7 +97,17 @@ _ARK_PE_STD_FAST = {"label": "提示词增强", "param": "optimize_prompt_option
 
 _WAN_PE = {"label": "提示词增强", "param": "prompt_extend", "type": "bool", "default": True}
 
+
+
+
+
+
+
+_WAN_RGBA = {"label": "透明背景", "param": "force_rgba", "type": "bool", "default": False}
+
 _COMFY_PE = {"label": "提示词增强", "param": "pe", "type": "bool", "default": False}
+
+
 
 
 
@@ -221,6 +231,22 @@ CAPS = {
 
 
 
+
+
+
+
+
+
+
+
+    "qwen-image-3.5": {
+        "tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
+        "max_ref_images": 10,
+        "sequential": False, "seed": True, "png": False,
+        "can_t2i": True, "can_edit": True, "negative_prompt": False,
+        "prompt_enhance": _WAN_PE,
+        "background": _WAN_RGBA,
+    },
     "qwen-image-3.0-pro": {
         "tiers": ["1K", "2K"], "min_px": 262144, "max_px": 4194304,
         "max_ref_images": 3,
@@ -351,9 +377,12 @@ PARAM_CAP = {
 
 
 
+
+
     "output_format": "image_format",
     "image_format": "image_format",
     "background": "background",
+    "force_rgba": "background",
 }
 
 
@@ -503,6 +532,10 @@ PROVIDERS = {
 
             {"to": "prompt_extend", "kind": "cap", "cap": "prompt_enhance",
              "from": "prompt_enhance"},
+
+
+
+            {"to": "force_rgba", "kind": "cap", "cap": "background", "from": "background"},
             {"to": "watermark", "kind": "const", "value": False},
 
 

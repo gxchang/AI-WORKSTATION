@@ -29,7 +29,8 @@ _LOCK = threading.RLock()
 DEFAULTS = {
     "base_url": "https://api.sandai.cn/compatible/ark/api/v3",
 
-    "video_models": ["magi-2"],
+
+    "video_models": ["magi-2-5", "magi-2"],
 }
 
 
@@ -42,12 +43,41 @@ WRITABLE_KEYS = ("video_enabled", "base_url", "api_key", "video_models")
 
 
 
+
+
+
 VIDEO_MODEL_LIMITS = {
+
+
+    "magi-2-5": {
+        "label": "MAGI-2.5",
+        "sizes": ["1080p"],
+        "min_seconds": 4, "max_seconds": 30,
+        "max_images": 50, "max_audios": 10, "max_videos": 10, "allow_video": True,
+        "max_total_refs": 70,
+        "max_prompt_chars": 20000,
+        "submit_gap_base": 10,
+        "resolutions": ("1080P",), "default_resolution": "1080P",
+        "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
+        "aspects": ("adaptive", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"),
+        "default_aspect_ratio": "adaptive",
+        "smart_duration_supported": True,
+        "fixed_params": {"watermark": False},
+        "prompt_enhance": {"label": "提示词增强", "param": "enhance_prompt",
+                           "type": "bool", "default": True},
+        "sound": {"label": "声音", "param": "generate_audio", "type": "bool", "default": True},
+        "keyframe_exclusive": True,
+        "note": "时长 4~30s 或 -1（智能）；仅 1080p；画幅 7 档（含自动）；参考图≤50 / 参考视频≤10 / "
+                "参考音频≤10（合计≤70，视频音频各单段 2~30s 累计≤30s）；成片链接 1 小时有效自动转存",
+    },
     "magi-2": {
         "label": "MAGI-2",
         "sizes": ["1080p"],
         "min_seconds": 4, "max_seconds": 30,
         "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
+        "max_total_refs": 20,
+        "max_prompt_chars": 20000,
+        "max_content": 21,
         "submit_gap_base": 10,
         "resolutions": ("1080P",), "default_resolution": "1080P",
         "ratios": ("adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"),
@@ -67,10 +97,12 @@ VIDEO_MODEL_LIMITS = {
     },
 }
 
+
 _VIDEO_FALLBACK_LIMITS = {
     "label": "", "sizes": None,
     "min_seconds": None, "max_seconds": None,
     "max_images": 10, "max_audios": 5, "max_videos": 5, "allow_video": True,
+    "max_total_refs": 20, "max_prompt_chars": 15000,
     "submit_gap_base": 10,
     "resolutions": None, "default_resolution": "1080P",
     "ratios": (), "default_aspect_ratio": "adaptive",
@@ -447,9 +479,9 @@ def to_sand_video_payload(data, b64_fn=None, asset_fn=None):
         if n and len(items) > n:
             return None, f"当前{label}{item_label}最多 {n} 份，你传了 {len(items)} 份。"
 
-    if len(prompt) > 15000:
-        return None, "提示词过长：%s单条提示词最多 15000 个字符（当前 %d）。" % (label, len(prompt))
-
+    _pmax = int(lim.get("max_prompt_chars") or 0)
+    if _pmax and len(prompt) > _pmax:
+        return None, "提示词过长：%s单条提示词最多 %d 个字符（当前 %d）。" % (label, _pmax, len(prompt))
     content = []
     if prompt:
         content.append({"type": "text", "text": prompt})
@@ -475,8 +507,11 @@ def to_sand_video_payload(data, b64_fn=None, asset_fn=None):
             if not imgs and not audios and not vids:
                 return None, "全能参考模式至少需要提供一份参考素材。"
             total = len(imgs) + len(audios) + len(vids)
-            cap = (int(lim.get("max_images") or 0) + int(lim.get("max_audios") or 0)
-                   + int(lim.get("max_videos") or 0))
+
+
+            cap = int(lim.get("max_total_refs") or 0) or (
+                int(lim.get("max_images") or 0) + int(lim.get("max_audios") or 0)
+                + int(lim.get("max_videos") or 0))
             if cap and total > cap:
                 return None, f"当前{label}参考素材最多 {cap} 份（图+视频+音频合计），你传了 {total} 份。"
             for u in imgs:
@@ -496,9 +531,12 @@ def to_sand_video_payload(data, b64_fn=None, asset_fn=None):
 
     if not content:
         return None, "请填写提示词（prompt）。%s生成视频需要描述画面。" % label
-    if len(content) > 21:
-        return None, ("参考素材合计最多 20 份（官方 content ≤ 21 项、含 1 条提示词），"
-                      "你提交了 %d 份素材。" % (len(content) - 1))
+
+
+    _cmax = int(lim.get("max_content") or 0)
+    if _cmax and len(content) > _cmax:
+        return None, ("当前%s的 content 数组最多 %d 项（含 1 条提示词，即参考素材合计最多 %d 份），"
+                      "你提交了 %d 项。" % (label, _cmax, _cmax - 1, len(content)))
 
 
     try:

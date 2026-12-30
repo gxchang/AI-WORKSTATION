@@ -35,7 +35,7 @@ DEFAULTS = {
     "video_models": ["happywan", "happywan-prime", "happywan-prime-us",
                      "wan3.0-video", "wan3.0-video-prime"],
 
-    "image_models": ["qwen-image-3.0-pro", "qwen-image-3.0",
+    "image_models": ["qwen-image-3.5", "qwen-image-3.0-pro", "qwen-image-3.0",
                      "qwen-image-2.1-pro", "qwen-image-2.1-turbo"],
 
 
@@ -526,6 +526,24 @@ def _norm_int_token(v):
 
 
 
+
+
+
+_LEGACY_IMAGE_MODELS_4 = ("qwen-image-3.0-pro", "qwen-image-3.0",
+                          "qwen-image-2.1-pro", "qwen-image-2.1-turbo")
+_NEW_IMAGE_MODEL = "qwen-image-3.5"
+
+
+def _migrate_image_models(lst):
+    
+    cur = [m for m in (lst or []) if m]
+    if _NEW_IMAGE_MODEL in cur:
+        return cur
+    if len(cur) == len(_LEGACY_IMAGE_MODELS_4) and set(cur) == set(_LEGACY_IMAGE_MODELS_4):
+        return [_NEW_IMAGE_MODEL] + cur
+    return cur
+
+
 def get(key):
     
     env_map = {
@@ -557,6 +575,8 @@ def get(key):
         if v:
             lst = _split_models(v)
             if lst:
+                if key == "image_models":
+                    lst = _migrate_image_models(lst)
                 return lst
         lst = _split_models(os.environ.get(env_map[key]))
         return lst or list(DEFAULTS[key])

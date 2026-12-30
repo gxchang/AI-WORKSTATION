@@ -469,13 +469,17 @@
     };
     const elTier = put("lvRhTierSel", "质量档");
     const elVsr = put("lvRhVsrSel", "超分");
+    
     window.RhControls.setCap(lv.opts.model);
+    const _lvModel = function () { return lv.opts.model; };
     
     _paintTier = window.RhControls.mountTier(elTier, _h3JobState, _h3JobApply,
-                                             { panelId: "lvRhTierPanel", popClass: _RH_POP });
+                                             { panelId: "lvRhTierPanel", popClass: _RH_POP,
+                                               model: _lvModel });
     if (window.RhControls.mountVsr) {
       _paintVsr = window.RhControls.mountVsr(elVsr, _h3JobState, _h3JobApply,
-                                             { panelId: "lvRhVsrPanel", popClass: _RH_POP });
+                                             { panelId: "lvRhVsrPanel", popClass: _RH_POP,
+                                               model: _lvModel });
     }
     _syncH3JobVis();
     if (_isH3()) _syncH3JobValues();
