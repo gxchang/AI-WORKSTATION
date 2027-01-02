@@ -37,7 +37,8 @@ LLM_PROVIDER_HOSTS = tuple(k for k in LLM_PROVIDER_ORDER if k != "agnes")
 
 
 _AGNES_MODEL_KEY = "chat_models"
-_AGNES_DEFAULT_MODEL = ["agnes-3.0-flash", "agnes-2.5-flash"]
+
+_AGNES_DEFAULT_MODEL = ["agnes-3.1-flash", "agnes-3.1-pro", "agnes-3.0-flash", "agnes-2.5-flash"]
 
 
 DEFAULT_MS_CHAT_MODEL = "ZhipuAI/GLM-5.3-Flash"
@@ -258,7 +259,7 @@ def configured(use_case=None, backend=None):
 
 
 
-def _thinking_params(backend, thinking, use_case=None):
+def _thinking_params(backend, thinking, use_case=None, model=None):
     
     if thinking is None:
         thinking = True
@@ -306,10 +307,24 @@ def _thinking_params(backend, thinking, use_case=None):
         p["preserve_thinking"] = False
         return p
 
-    return {"chat_template_kwargs": {"enable_thinking": bool(thinking)}}
 
 
-def thinking_params(use_case=None, backend=None):
+
+    p = {"chat_template_kwargs": {"enable_thinking": bool(thinking)}}
+    if thinking:
+        eff = None
+        try:
+            eff = _provider().chat_budget_effort(model)
+        except Exception:
+            eff = None
+        if eff:
+
+
+            p["reasoning_effort"] = eff
+    return p
+
+
+def thinking_params(use_case=None, backend=None, model=None):
     
     be = backend or route()
     host = _host(be)
@@ -317,36 +332,70 @@ def thinking_params(use_case=None, backend=None):
         on = bool(_provider().chat_thinking())
     else:
         on = bool(host.chat_thinking())
-    return _thinking_params(be, on)
+    return _thinking_params(be, on, model=model)
 
 
-def caps(use_case, kind):
+def caps(use_case, kind, model=None):
     
-    h = _host(route())
-    if h is None or not hasattr(h, "chat_caps"):
+    be, _m = _cap_backend(model)
+    h = _host(be)
+    if h is None:
+        h = _provider()
+    if not hasattr(h, "chat_caps"):
         return True
     return bool(h.chat_caps(kind))
 
 
-def ctx_limit(use_case=None):
+def active_model():
     
-    h = _host(route())
-    if h is not None:
-        return h.chat_ctx_limit() if hasattr(h, "chat_ctx_limit") else None
-    return _provider().get("chat_ctx")
+    try:
+        m = _provider().get_gen_model("text")
+    except Exception:
+        m = ""
+    if m:
+        try:
+            if m in (all_models() or []):
+                return m
+        except Exception:
+            return m
+    try:
+        return default_model()
+    except Exception:
+        return ""
 
 
-def max_output_for(use_case=None, default=None):
+def _cap_backend(model=None):
     
-    h = _host(route())
+    m = model or default_model()
+    be = route()
+    if m:
+        be = provider_of_model(m, be)
+    return be, m
+
+
+def ctx_limit(use_case=None, model=None):
+    
+    be, m = _cap_backend(model)
+    if be == "agnes":
+        return _provider().chat_ctx_limit(model=m)
+    h = _host(be)
+    return h.chat_ctx_limit() if hasattr(h, "chat_ctx_limit") else None
+
+
+def max_output_for(use_case=None, default=None, model=None):
+    
+    be, m = _cap_backend(model)
+    if be == "agnes":
+        v = _provider().chat_max_output(model=m)
+        return int(v) if v else default
+    h = _host(be)
     if h is not None:
         if hasattr(h, "chat_max_output"):
             v = h.chat_max_output()
             if v:
                 return int(v)
         return default
-    v = _provider().get("chat_max_output")
-    return int(v) if v else default
+    return default
 
 
 
@@ -400,7 +449,8 @@ def chat(use_case, messages, model=None, tools=None, tool_choice=None,
 
 
 
-    payload.update(thinking_params(backend=be))
+
+    payload.update(thinking_params(backend=be, model=model))
     if stream:
         payload["stream"] = True
 
@@ -512,7 +562,8 @@ def _u_int(v):
 def normalize_usage(u):
     
     if not isinstance(u, dict):
-        return {"input": 0, "output": 0, "total": 0, "cache_read": 0, "cache_write": 0}
+        return {"input": 0, "output": 0, "total": 0, "cache_read": 0,
+                "cache_write": 0, "video": 0}
     inp = _u_int(u.get("prompt_tokens"))
     if not inp:
 
@@ -536,8 +587,13 @@ def normalize_usage(u):
             break
 
     cread = min(cread, inp)
+
+
+    vid = _u_int(det.get("video_tokens")) if isinstance(det, dict) else 0
+    if vid > inp:
+        vid = inp
     return {"input": inp, "output": out, "total": total,
-            "cache_read": cread, "cache_write": cwrite}
+            "cache_read": cread, "cache_write": cwrite, "video": vid}
 
 
 def iter_chat_stream(response, on_reasoning=None, on_delta=None, on_tool=None):
@@ -567,14 +623,17 @@ def iter_chat_stream(response, on_reasoning=None, on_delta=None, on_tool=None):
 
 
 
+
+
         _u = obj.get("usage")
-        if isinstance(_u, dict) and not (obj.get("choices") or []):
+        if isinstance(_u, dict) and _u:
             try:
                 response._agent_usage = _u
                 response._agent_usage_norm = normalize_usage(_u)
             except Exception:
                 pass
-            continue
+            if not (obj.get("choices") or []):
+                continue
         delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
         rc = delta.get("reasoning_content")
         if rc:

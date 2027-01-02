@@ -479,7 +479,7 @@ function cvToolDoGrid9(n){var P=cvToolPure();if(!P)return null;var gen=cvToolNew
 cvToolFocusPrompt(gen.id);cvToast("已创建 3×3 九宫格节点，补完主体描述后点「生成」；出图后可用「宫格切分」拆成单张","ok");return gen;}
 function cvToolDoGrid4(n,grid){var P=cvToolPure();if(!P)return null;var tpl=P.SB_PROMPTS&&P.SB_PROMPTS[grid];if(!tpl){cvToast("分镜模板缺失（"+grid+" 宫格）");return null;}
 var A=(P.assistState?P.assistState():{ready:true,vision:true,model:""});if(!A.ready){cvToast("未配置助手模型，无法生成分镜提示词");return null;}
-if(!A.vision){cvToast("当前助手模型不支持图片识别，请在「服务商设置」更换支持看图的模型");return null;}
+if(!A.vision){cvToast("当前助手模型不支持视觉识别，请在「服务商设置」更换支持看图的模型");return null;}
 if(!cvToolSrcUrl(n)){cvToast("找不到参考图");return null;}
 var gen=cvToolNewGen("",{status:"deducing"});if(!gen){cvToast("创建节点失败");return null;}
 var src=cvToolSrcUrl(n);cvToast("正在推演"+(CVI_SB_LABEL[grid]||"")+"分镜提示词…");fetch(API+"/api/agent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:tpl,assets:src?[{kind:"image",url:src}]:[],tools:false})}).then(function(r){return r.json().catch(function(){return{};}).then(function(j){return{ok:r.ok,status:r.status,j:j};});}).then(function(res){if(!res.ok)throw new Error(res.j.error||("请求失败（"+res.status+"）"));var txt=(typeof res.j.text==="string")?res.j.text.trim():"";if(!txt)throw new Error("助手未返回提示词内容");var g=nodeById(gen.id);if(!g)return;g.data.prompt=txt;g.data.promptTokens=[];g.data.status="deduced";g.data.error=null;saveNow();renderNodes();cvToolFocusPrompt(gen.id);cvToast("推演完成，提示词已填入输入框，确认后点「生成」","ok");}).catch(function(e){var g=nodeById(gen.id);var msg=String((e&&e.message)||e);if(!e||e.name==="TypeError"||/failed to fetch/i.test(msg))msg="推演中断，请重新推演";if(g){g.data.status="error";g.data.error=msg.slice(0,60);saveNow();renderNodes();}

@@ -456,7 +456,7 @@ def api_config():
             "assistantLlmModels": _llm_all,
             "storyboardLlmModels": _llm_all,
             "assistantReady": bool(_llm.any_configured()),
-            "assistantVision": bool(_llm.caps(None, "vision")),
+            "assistantVision": bool(_llm.caps(None, "vision", model=_agent_llm_model())),
             "assistantModel": _llm.default_model(),
 
             "imageProvider": _img_prov,
@@ -1840,6 +1840,12 @@ def _agent_llm_model():
     return pinned if (pinned and pinned in list(_llm.all_models() or [])) else None
 
 
+def _agent_llm_tag():
+    
+    m = _agent_llm_model() or _llm.default_model("assistant")
+    return {"backend": _llm.provider_of_model(m), "model": m}
+
+
 
 
 
@@ -1902,7 +1908,7 @@ def _screenplay_second_pass(messages, call, stage, on_progress=None,
                  "content": _screenplay_rules_text(stage)})
     if on_progress:
         on_progress(stage)
-    _max_tok = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+    _max_tok = _llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model())
     if on_reasoning is None and on_delta is None:
         body, err = _llm_chat_completions(
             msgs, tools=None, tool_choice=None,
@@ -1996,7 +2002,7 @@ def _agent_tool_second_pass(messages, calls, items, first_content="",
         brief = items[i] if i < len(items) else {}
         msgs.append({"role": "tool", "tool_call_id": t["id"],
                      "content": json.dumps(_agent_tool_result_brief(brief), ensure_ascii=False)})
-    _max_tok = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+    _max_tok = _llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model())
     if on_reasoning is None and on_delta is None:
         body, err = _llm_chat_completions(
             msgs, tools=None, tool_choice=None,
@@ -2136,7 +2142,7 @@ def _agent_hop_stream(msgs, on_reasoning=None, on_delta=None, on_tool=None, tool
                    tool_choice=("auto" if tools == "default" else None),
                    stream=True,
                    model=_agent_llm_model(),
-                   max_tokens=_llm.max_output_for("assistant", AGENT_MAX_TOKENS),
+                   max_tokens=_llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model()),
                    timeout=(60, 600))
     if _r.status_code != 200:
         try:
@@ -5114,8 +5120,8 @@ def _agent_tools_tokens():
 def _agent_history_budget(win=None, out=None):
     
     try:
-        win = win if win is not None else _llm.ctx_limit("assistant")
-        out = out if out is not None else _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+        win = win if win is not None else _llm.ctx_limit("assistant", model=_agent_llm_model())
+        out = out if out is not None else _llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model())
     except Exception:
         return None
     if not win:
@@ -5266,6 +5272,8 @@ def _agent_ctx_usage(messages, session_id=None, win=None, out=None, tools=None):
             chars = _tokcnt.count_tokens(c)
         elif isinstance(c, list):
 
+
+
             chars = sum(_tokcnt.count_tokens(str(p.get("text") or "")) for p in c
                         if isinstance(p, dict) and p.get("type") == "text")
             for p in c:
@@ -5296,7 +5304,7 @@ def _agent_ctx_usage(messages, session_id=None, win=None, out=None, tools=None):
         window = int(win)
     else:
         try:
-            _w = _llm.ctx_limit("assistant")
+            _w = _llm.ctx_limit("assistant", model=_agent_llm_model())
             window = int(_w) if _w else None
         except Exception:
             window = None
@@ -5304,7 +5312,7 @@ def _agent_ctx_usage(messages, session_id=None, win=None, out=None, tools=None):
         max_output = int(out)
     else:
         try:
-            _m = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+            _m = _llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model())
             max_output = int(_m) if _m else None
         except Exception:
             max_output = None
@@ -5390,6 +5398,9 @@ def _agent_usage_hop(acc, response, content="", think="", calls=None):
         "up_in": up_in, "up_out": up_out, "local_out": loc,
         "cache_read": int(norm.get("cache_read") or 0),
         "cache_write": int(norm.get("cache_write") or 0),
+
+
+        "up_video": int(norm.get("video") or 0),
     })
 
 
@@ -5400,6 +5411,7 @@ def _agent_usage_final(acc, input_tokens):
     hop_in = 0
     cache_read = 0
     cache_write = 0
+    video = 0
     in_srcs = set()
     srcs = set()
     for h in hops:
@@ -5416,6 +5428,7 @@ def _agent_usage_final(acc, input_tokens):
             srcs.add("local_estimate")
         cache_read += int(h.get("cache_read") or 0)
         cache_write += int(h.get("cache_write") or 0)
+        video += int(h.get("up_video") or 0)
     if not hops:
         srcs.add("local_estimate")
     source = ("upstream" if srcs == {"upstream"}
@@ -5434,6 +5447,8 @@ def _agent_usage_final(acc, input_tokens):
             "usageSource": source, "inputSource": in_source, "hops": len(hops),
             "cacheReadTokens": cache_read, "cacheWriteTokens": cache_write,
             "freshInputTokens": fresh,
+
+            "videoTokens": min(video, inp) if inp > 0 else 0,
             "cacheHitRate": (round(cache_read * 100.0 / inp, 1) if inp > 0 else 0.0)}
 
 
@@ -5464,6 +5479,9 @@ def _agent_usage_final_ev(run_id, ctx_usage):
                "window": ctx_usage.get("window"), "maxOutput": ctx_usage.get("maxOutput"),
                "unit": "token", "usageSource": fin["usageSource"],
                "inputSource": fin["inputSource"], "hops": fin["hops"],
+
+
+               "videoTokens": fin.get("videoTokens", 0),
                "dropped": ctx_usage.get("dropped", 0),
                "compressed": False,
                "parts": ctx_usage.get("parts", [])}
@@ -5518,7 +5536,7 @@ def _agent_history_messages(messages, hist, session_id=None, win=None, out=None)
 def _agent_vision_limit(win=None):
     
     try:
-        _w = int(win) if win else int(_llm.ctx_limit("assistant") or 0)
+        _w = int(win) if win else int(_llm.ctx_limit("assistant", model=_agent_llm_model()) or 0)
     except Exception:
         _w = 0
     budget = min(int(_w * AGENT_VISION_BUDGET_RATIO), AGENT_VISION_BUDGET_CAP) if _w else AGENT_VISION_BUDGET_CAP
@@ -5540,6 +5558,53 @@ def _agent_normalize_assets(assets):
             kind = "image"
         out.append({"kind": kind, "url": url, "name": (a.get("name") or "").strip()})
     return out
+
+
+def _agent_local_asset_url(u):
+    
+    if not u or not isinstance(u, str):
+        return False
+    if u.startswith("/assets/"):
+        return True
+    try:
+        from urllib.parse import urlparse as _urlparse
+        p = _urlparse(u)
+    except Exception:
+        return False
+    if p.scheme not in ("http", "https") or not p.path.startswith("/assets/"):
+        return False
+    host = (p.hostname or "").lower()
+    if host in ("localhost", "127.0.0.1", "::1"):
+        return True
+    base = _public_base() or ""
+    try:
+        return bool(base) and p.netloc == _urlparse(base).netloc
+    except Exception:
+        return False
+
+
+def _agent_missing_local_assets(assets):
+    
+    out = []
+    for a in assets or []:
+        if a.get("kind") not in ("image", "video"):
+            continue
+        u = (a.get("url") or "").strip()
+        if not _agent_local_asset_url(u):
+            continue
+        full, name = _pm._resolve_local(u, ASSETS_DIR, _public_base())
+        if full:
+            continue
+        nm = name or _pm.safe_name(u.rsplit("/", 1)[-1])
+        out.append(nm or u)
+    return out
+
+
+def _agent_missing_assets_error(missing):
+    
+    _names = "、".join(missing[:3]) + ("…（共 %d 个）" % len(missing) if len(missing) > 3 else "")
+    return ("这些素材的文件已不在磁盘上（素材记录还在，但文件被删除或清理了）：%s。"
+            "请重新上传后再发送。" % _names)
 
 
 def _agent_asset_manifest(assets):
@@ -5686,9 +5751,10 @@ def _agent_ref_audios_payload(items, max_refs=0):
 def _agent_user_message(text, assets, win=None):
     
     imgs = [a["url"] for a in assets if a["kind"] == "image"]
+    vids = [a["url"] for a in assets if a["kind"] == "video"]
     limit = _agent_vision_limit(win)
     kept, over = imgs[:limit], len(imgs) - limit
-    if not kept:
+    if not kept and not vids:
         return text
     _txt = text
     if over > 0:
@@ -5697,6 +5763,8 @@ def _agent_user_message(text, assets, win=None):
     parts = [{"type": "text", "text": _txt}]
     for u in kept:
         parts.append({"type": "image_url", "image_url": {"url": _to_b64_if_local(u)}})
+    for u in vids:
+        parts.append({"type": "video_url", "video_url": {"url": _to_b64_if_local(u)}})
     return parts
 
 
@@ -6134,8 +6202,7 @@ def _agent_done_payload(items, body, think):
     else:
         summary = ""
     return {"type": "done", "kind": kind, "text": body, "think": think,
-            "summary": summary, "items": items,
-            "backend": _llm.route("assistant"), "model": _llm.default_model("assistant")}
+            "summary": summary, "items": items, **_agent_llm_tag()}
 
 
 _TURN_PARAM_KEYS = ("stage", "seconds", "size", "count", "resolution", "ratio",
@@ -6396,7 +6463,7 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
         _runst.mark(run_id, status="streaming")
 
 
-        if not _llm.caps("assistant", "tools"):
+        if not _llm.caps("assistant", "tools", model=_agent_llm_model()):
             msg = ("当前助手模型未声明支持工具调用 —— 猫灵助手依赖工具编排执行任务。"
                    "请在「服务商设置」更换支持工具调用的模型（或勾选该模型的能力声明）。")
             _turn_pub(run_id, "think", "error", trace, label="检查模型能力",
@@ -6406,14 +6473,16 @@ def _agent_run_pipeline(run_id, messages, session_id, plan_armed=False):
             return
 
 
+
+
         _last = messages[-1] if messages else None
         _has_img = (isinstance(_last, dict) and isinstance(_last.get("content"), list)
                     and any(isinstance(p, dict) and p.get("type") == "image_url" for p in _last["content"]))
-        if _has_img and not _llm.caps("assistant", "vision"):
-            msg = ("当前助手模型未声明支持图片识别 —— 请在「服务商设置」勾选该模型的能力声明，"
+        if _has_img and not _llm.caps("assistant", "vision", model=_agent_llm_model()):
+            msg = ("当前助手模型未声明支持视觉识别 —— 请在「服务商设置」勾选该模型的能力声明，"
                    "或去掉消息里的图片后重发。")
             _turn_pub(run_id, "think", "error", trace, label="检查模型能力",
-                      detail="模型不支持图片识别", result={"ok": False, "error": msg[:120]})
+                      detail="模型不支持视觉识别", result={"ok": False, "error": msg[:120]})
             _runst.mark(run_id, status="error", error=msg)
             _run_pub(run_id, {"type": "error", "error": msg})
             return
@@ -6963,12 +7032,12 @@ _recover_agent_runs()
 def api_agent_ctx_budget():
     
     try:
-        win = _llm.ctx_limit("assistant")
+        win = _llm.ctx_limit("assistant", model=_agent_llm_model())
         window = int(win) if win else None
     except Exception:
         window = None
     try:
-        mo = _llm.max_output_for("assistant", AGENT_MAX_TOKENS)
+        mo = _llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model())
         max_output = int(mo) if mo else None
     except Exception:
         max_output = None
@@ -6989,6 +7058,9 @@ def api_agent_stream():
         return jsonify({"error": "请输入内容。"}), 400
     session_id = data.get("sessionId")
     assets = _agent_normalize_assets(data.get("assets"))
+    _missing_assets = _agent_missing_local_assets(assets)
+    if _missing_assets:
+        return jsonify({"error": _agent_missing_assets_error(_missing_assets)}), 400
 
     _ov_win, _ov_out = _agent_ctx_override(data)
 
@@ -7160,6 +7232,9 @@ def api_agent():
 
     session_id = data.get("sessionId")
     assets = _agent_normalize_assets(data.get("assets"))
+    _missing_assets = _agent_missing_local_assets(assets)
+    if _missing_assets:
+        return jsonify({"error": _agent_missing_assets_error(_missing_assets)}), 400
 
     _ov_win, _ov_out = _agent_ctx_override(data)
 
@@ -7190,7 +7265,7 @@ def api_agent():
     body, err = _llm_chat_completions(messages, tools=_agent_tools() if _allow_tools else None,
                                       tool_choice="auto" if _allow_tools else None,
                                       model=_agent_llm_model(),
-                                      max_tokens=_llm.max_output_for("assistant", AGENT_MAX_TOKENS),
+                                      max_tokens=_llm.max_output_for("assistant", AGENT_MAX_TOKENS, model=_agent_llm_model()),
                                       timeout=(60, 900))
     if err:
         return jsonify({"error": err}), 502
@@ -7234,8 +7309,7 @@ def api_agent():
         return jsonify({"ok": True, "kind": "text", "text": _say,
                         "think": _think2, "summary": "", "items": [], "stage": _stage,
                         "turn": trace,
-                        "backend": _llm.route("assistant"),
-                        "model": _llm.default_model("assistant")})
+                        **_agent_llm_tag()})
 
 
     if not tool_calls:
@@ -7248,8 +7322,7 @@ def api_agent():
             "text": content or "（模型没有返回内容。若想生成，可把需求说得更具体，或切到手动模式。）",
             "think": think,
             "summary": "", "items": [], "turn": trace,
-            "backend": _llm.route("assistant"),
-            "model": _llm.default_model("assistant"),
+            **_agent_llm_tag(),
         })
 
 
@@ -7284,8 +7357,7 @@ def api_agent():
         trace.append(_turn_ev("finish", "done"))
         return jsonify({"ok": True, "kind": "text", "text": _plan, "think": think,
                         "summary": "", "items": [], "turn": trace,
-                        "backend": _llm.route("assistant"),
-                        "model": _llm.default_model("assistant")})
+                        **_agent_llm_tag()})
     items = []
     _opt_text = None
 
@@ -7396,8 +7468,7 @@ def api_agent():
                        messages, {"text": _second_text or content, "summary": summary})
     return jsonify({"ok": True, "kind": kind, "text": _second_text or content, "think": think,
                     "summary": summary, "items": items, "turn": trace,
-                    "backend": _llm.route("assistant"),
-                    "model": _llm.default_model("assistant")})
+                    **_agent_llm_tag()})
 @app.route("/api/agent_sessions", methods=["GET"])
 def api_agent_sessions_get():
     

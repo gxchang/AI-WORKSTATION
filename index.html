@@ -123,18 +123,18 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
         <div class="prov-label-row" style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:6px;overflow:hidden">
           <label for="provChatModels" style="margin:0;padding:0;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">文本模型（逗号分隔，首个为默认）</label>
         </div>
-        <input id="provChatModels" type="text" spellcheck="false" autocomplete="off" placeholder="agnes-3.0-flash, agnes-2.5-flash">
-        <div class="prov-hint">可接入：agnes-3.0-flash、agnes-2.5-flash</div>
+        <input id="provChatModels" type="text" spellcheck="false" autocomplete="off" placeholder="agnes-3.1-flash, agnes-3.1-pro, agnes-3.0-flash">
+        <div class="prov-hint">可接入：agnes-3.1-flash、agnes-3.1-pro、agnes-3.0-flash、agnes-2.5-flash</div>
         <div class="prov-adv" id="provChatAdv">
           <div class="adv-row">
             <label><input type="checkbox" id="provChatCapsTools" checked> 工具调用</label>
-            <label><input type="checkbox" id="provChatCapsVision" checked> 图片识别</label>
+            <label><input type="checkbox" id="provChatCapsVision" checked> 视觉识别</label>
             <label><input type="checkbox" id="provChatThinking" checked> 思考模式</label>
           </div>
           <div class="adv-row" id="provChatBudgetRow" hidden>
             <span class="adv-lbl">思考强度</span>
-            <div class="seg adv-seg-dis" id="segAgnesBudget">
-              <select id="provChatBudget" style="display:none" disabled>
+            <div class="seg" id="segAgnesBudget">
+              <select id="provChatBudget" style="display:none">
                 <option value="auto">自动</option>
                 <option value="low">低</option>
                 <option value="medium">中</option>
@@ -143,7 +143,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
               <button type="button" class="seg-cur"><span class="seg-tx">自动</span><span class="seg-ar ic ic-chevron-down"></span></button>
               <div class="seg-pop" data-seg="segAgnesBudget"></div>
             </div>
-            <span class="adv-note">本模型不支持强度调节（开关式思考）</span>
+            <span class="adv-note" id="provChatBudgetNote">本模型不支持强度调节（开关式思考）</span>
           </div>
           <div class="adv-row">
             <span class="adv-lbl">输出上限</span><input type="text" id="provChatMaxOutput" placeholder="留空 = 默认">
@@ -323,7 +323,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           <div class="prov-adv" id="provMsAdv">
             <div class="adv-row">
               <label><input type="checkbox" id="provMsAdvTools" checked> 工具调用</label>
-              <label><input type="checkbox" id="provMsAdvVision" checked> 图片识别</label>
+              <label><input type="checkbox" id="provMsAdvVision" checked> 视觉识别</label>
               <label><input type="checkbox" id="provMsAdvThinking" checked> 思考模式</label>
             </div>
             <div class="adv-row" id="provMsBudgetRow" hidden>
@@ -385,7 +385,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           <div class="prov-adv" id="wanChatAdv">
             <div class="adv-row">
               <label><input type="checkbox" id="wanChatAdvTools" checked> 工具调用</label>
-              <label><input type="checkbox" id="wanChatAdvVision" checked> 图片识别</label>
+              <label><input type="checkbox" id="wanChatAdvVision" checked> 视觉识别</label>
               <label><input type="checkbox" id="wanChatAdvThinking" checked> 思考模式</label>
             </div>
             <div class="adv-row" id="wanChatBudgetRow" hidden>
@@ -480,7 +480,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
           <div class="prov-adv" id="provCustomAdv">
             <div class="adv-row">
               <label><input type="checkbox" id="provCustomAdvTools" checked> 工具调用</label>
-              <label><input type="checkbox" id="provCustomAdvVision" checked> 图片识别</label>
+              <label><input type="checkbox" id="provCustomAdvVision" checked> 视觉识别</label>
               <label><input type="checkbox" id="provCustomAdvThinking" checked> 思考模式</label>
             </div>
             <div class="adv-row" id="provCustomBudgetRow" hidden>
@@ -807,7 +807,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
 
 <script src="/api/waveform.js?v=20261010a"></script>
 
-<script src="/api/longvideo_ui.js?v=20261230225057"></script>
+<script src="/api/longvideo_ui.js?v=20270102135645"></script>
 <div class="at-pop" id="atpop" data-page-node-id="RouEFDOwMOhgyF1Ngo2Ym9">
   <div class="at-hd" id="atHead" data-page-node-id="i0vFw3jzxFqIJpw8v6A4QP">选择素材插入</div>
   <div id="atList" data-page-node-id="l2hwoVK4rSw6pEqG2URnEL"></div>
@@ -1068,7 +1068,7 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   .upd-md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
 </style>
 
-<script src="/api/base_ui.js?v=20261230225057"></script>
+<script src="/api/base_ui.js?v=20270102135645"></script>
 
   <script src="/api/assets_ui.js?v=20261126a"></script>
   <script src="/api/assets_picker.js?v=20261126a"></script>
@@ -1078,9 +1078,9 @@ try { if (localStorage.getItem("wb_theme") === "dark") document.documentElement.
   <script src="/api/canvas_manager.js?v=20261104a"></script>
   
   <script src="/api/canvas_timeline.js?v=20261104c"></script>
-  <script src="/api/canvas_stage.js?v=20261230225057"></script>
+  <script src="/api/canvas_stage.js?v=20270102135645"></script>
 <script src="/api/tts_upload.js?v=20260918d"></script>
-<script src="/api/audio_ui.js?v=20261230225057"></script>
+<script src="/api/audio_ui.js?v=20270102135645"></script>
 
 
 <button id="themeToggle" class="theme-toggle" type="button" data-tip="切换深色主题" title="切换深色主题" aria-label="切换深色主题">

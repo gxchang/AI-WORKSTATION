@@ -1165,7 +1165,7 @@ def _recognize_visual(url: str, label: str = "", kind: str = "character", llm_mo
 
     import server.llm as _llm
     if not _llm.caps("storyboard", "vision"):
-        print("[OPT-诊断] 识图跳过：当前分镜引擎未声明图片识别能力", flush=True)
+        print("[OPT-诊断] 识图跳过：当前分镜引擎未声明视觉识别能力", flush=True)
         return ""
     b64 = _local_to_b64(url, max_side=1024)
     if b64 == url:

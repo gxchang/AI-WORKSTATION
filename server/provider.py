@@ -25,11 +25,14 @@ DEFAULTS = {
     "image_models": ["agnes-image-2.1-flash", "agnes-image-2.5-flash"],
 
 
-    "chat_models": ["agnes-3.0-flash", "agnes-2.5-flash"],
+
+    "chat_models": ["agnes-3.1-flash", "agnes-3.1-pro", "agnes-3.0-flash", "agnes-2.5-flash"],
 
     "chat_caps_tools": True,
     "chat_caps_vision": True,
     "chat_thinking": True,
+
+    "chat_budget": "auto",
     "chat_ctx": 512000,
     "chat_max_output": "",
 }
@@ -37,11 +40,30 @@ DEFAULTS = {
 
 WRITABLE_KEYS = ("base_url", "api_key", "poll_endpoint",
                  "video_models", "image_models", "chat_models",
-                 "chat_caps_tools", "chat_caps_vision", "chat_thinking",
+                 "chat_caps_tools", "chat_caps_vision", "chat_thinking", "chat_budget",
                  "chat_ctx", "chat_max_output")
 
 _BOOL_PROV_KEYS = ("chat_caps_tools", "chat_caps_vision", "chat_thinking")
 _INT_PROV_KEYS = ("chat_ctx", "chat_max_output")
+
+
+
+
+
+
+
+
+
+
+
+CHAT_MODEL_CAPS = {
+    "agnes-3.1-flash": {"ctx": 1048576, "max_output": 65536,
+                        "effort": ("none", "low", "high", "xhigh")},
+    "agnes-3.1-pro":   {"ctx": 1000000, "max_output": 65536,
+                        "effort": ("low", "medium", "xhigh")},
+}
+
+_BUDGET_LEVELS = ("auto", "none", "low", "medium", "high", "xhigh")
 
 
 
@@ -251,14 +273,43 @@ def chat_caps(kind, use_case=None):
     return bool(get("chat_caps_" + kind))
 
 
-def chat_ctx_limit(use_case=None):
+def chat_ctx_limit(use_case=None, model=None):
     
+    c = chat_model_caps(model)
+    if c and c.get("ctx"):
+        return int(c["ctx"])
     return get("chat_ctx")
 
 
-def chat_max_output(use_case=None):
+def chat_max_output(use_case=None, model=None):
     
-    return get("chat_max_output")
+    c = chat_model_caps(model)
+    if c and c.get("max_output"):
+        return int(c["max_output"])
+    v = get("chat_max_output")
+    return int(v) if v else None
+
+
+def chat_model_caps(model):
+    
+    m = str(model or "").strip()
+    return CHAT_MODEL_CAPS.get(m) if m else None
+
+
+def chat_budget(model=None):
+    
+    return get("chat_budget")
+
+
+def chat_budget_effort(model=None):
+    
+    lv = get("chat_budget")
+    if not lv or lv == "auto":
+        return None
+    c = chat_model_caps(model)
+    if not c or lv not in (c.get("effort") or ()):
+        return None
+    return lv
 
 
 def chat_model(use_case=None):
@@ -342,6 +393,9 @@ def get(key):
         if v != "":
             return _truthy(v)
         return _truthy(DEFAULTS.get(key))
+    if key == "chat_budget":
+        v = str(_meta_get(key, "") or "").strip().lower()
+        return v if v in _BUDGET_LEVELS else DEFAULTS["chat_budget"]
     if key in _INT_PROV_KEYS:
         v = _meta_get(key, "")
         try:
@@ -373,6 +427,11 @@ def config_snapshot(masked=True):
         "chat_caps_tools": get("chat_caps_tools"),
         "chat_caps_vision": get("chat_caps_vision"),
         "chat_thinking": get("chat_thinking"),
+        "chat_budget": get("chat_budget"),
+
+        "chat_model_caps": {m: {"ctx": c.get("ctx"), "max_output": c.get("max_output"),
+                                "effort": list(c.get("effort") or ())}
+                            for m, c in CHAT_MODEL_CAPS.items()},
         "chat_ctx": get("chat_ctx") or "",
         "chat_max_output": get("chat_max_output") or "",
         "defaults": DEFAULTS,
@@ -452,6 +511,10 @@ def save(patch, keep_old_key=True):
     for k in _BOOL_PROV_KEYS:
         if k in patch:
             _meta_set(k, "1" if _truthy(patch[k]) else "0")
+    if "chat_budget" in patch:
+
+        lv = str(patch["chat_budget"] or "").strip().lower()
+        _meta_set("chat_budget", lv if lv in _BUDGET_LEVELS else "auto")
     for k, s in _int_patch.items():
         _meta_set(k, s) if s else _meta_del(k)
     return config_snapshot(masked=True)
